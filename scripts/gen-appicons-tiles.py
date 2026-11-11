@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
-"""生成 AppIcons/tile/ 下根 README 图标墙用的「圆角方形卡片」，以及 AppIcons/wall/ 下的一行一张合成图。
+"""生成 AppIcons/tile/ 下的圆角图块，并同步根 README 的图标墙 HTML。
 
 为什么把圆角轮廓烘焙进图片：GitHub 的 HTML sanitizer 会剥掉 style 属性
 （html-pipeline 的 SanitizationFilter 白名单里没有 style），border-radius 在 README 里用不了。
-为什么整行合成一张图：多张固定像素宽的 <img> 在容器变窄时必然换行，
-一行一张图配 width="100%" 才不会换行，而且永远铺满容器宽度。
+为什么图标墙用百分比宽度的独立 <img>：多张固定像素宽的 <img> 在容器变窄时必然换行；
+GitHub 的 markdown 渲染保留 width="9.9%" 这类百分比属性（2026-11-11 用 api.github.com/markdown 实测），
+N 个图标每个 99/N %、标签紧挨不留空白，就恒定一行且铺满容器；每个图标仍是独立可点、带独立 alt 的资源。
+标签之间一旦有换行，HTML 会生成 inline 空白，窄容器下就会折行 —— 所以每行所有 <img> 写在同一行。
 
 输入  AppIcons/png/<名字>-{light,dark}.png   128×128
 输出  AppIcons/tile/<名字>-{light,dark}.png  96×96 逻辑（×2 倍 = 192×192 像素）
-      AppIcons/wall/<主题>-<行号>.png      2080×240 透明底，10 列槽位
+      README.md 中 <!-- icons:start --> / <!-- icons:end --> 之间的 HTML
 
 加一个新图标：把渲染好的 png 放进 AppIcons/png/，然后在 ICONS 里加一项，
-按 README 的行数调 WALL_ROWS，重跑本脚本。脚本会重生成全部 tile 与 wall（幂等）。
+按 README 的行数调 ICON_ROWS，重跑本脚本（幂等）。
 
 依赖 Pillow：/Users/ieras/.workbuddy-ai/binaries/python/versions/3.13.12/bin/python3
 """
@@ -91,25 +93,38 @@ for suffix, bg, stroke, label_c in THEMES:
         im.quantize(colors=128, method=Image.FASTOCTREE).save(
             f"{OUT}/{name}-{suffix}.png", optimize=True)
 
-WALL = os.path.join(ROOT, "AppIcons/wall")
-os.makedirs(WALL, exist_ok=True)
+ICON_ROWS = [10, 10, 10, 8]      # 每行图标数，顺序对齐 README 图标墙
+assert sum(ICON_ROWS) == len(ICONS)
 
-WALL_ROWS = [10, 10, 10, 8]      # 每行图标数，顺序对齐 README 图标墙
-SLOT, TILE_PX, ROW_H = 208, 192, 240
-WIDTH = SLOT * max(WALL_ROWS)
-GAP_X = (SLOT - TILE_PX) // 2
-GAP_Y = (ROW_H - TILE_PX) // 2
+START = "<!-- icons:start -->"
+END = "<!-- icons:end -->"
+README = os.path.join(ROOT, "README.md")
 
-for suffix, *_ in THEMES:
-    offset = 0
-    for index, count in enumerate(WALL_ROWS, 1):
-        strip = Image.new("RGBA", (WIDTH, ROW_H), (0, 0, 0, 0))
-        x0 = (WIDTH - count * SLOT) // 2
-        for column, (name, _) in enumerate(ICONS[offset:offset + count]):
-            tile = Image.open(f"{OUT}/{name}-{suffix}.png").convert("RGBA")
-            strip.alpha_composite(tile, (x0 + column * SLOT + GAP_X, GAP_Y))
-        strip.save(f"{WALL}/{suffix}-{index}.png", optimize=True)
-        offset += count
+
+def icon_tag(name, label, suffix, width):
+    return f'<img src="AppIcons/tile/{name}-{suffix}.png" width="{width}" alt="{label}">'
+
+
+def wall_html():
+    lines = []
+    for suffix, title in (("light", "浅色主题 · 蓝色图标"), ("dark", "深色主题 · 白色图标")):
+        lines.append(f"<p><strong>{title}</strong></p>")
+        offset = 0
+        for count in ICON_ROWS:
+            width = f"{99 / count:.1f}%"
+            tags = "".join(icon_tag(n, l, suffix, width) for n, l in ICONS[offset:offset + count])
+            lines.append(f'<div align="center">{tags}</div>')
+            offset += count
+    return "\n".join(lines)
+
+
+with open(README, encoding="utf-8") as f:
+    text = f.read()
+a = text.index(START)
+b = text.index(END)
+text = text[:a + len(START)] + "\n" + wall_html() + "\n" + text[b:]
+with open(README, "w", encoding="utf-8") as f:
+    f.write(text)
 
 print(f"wrote {len(ICONS) * len(THEMES)} tiles to {OUT}")
-print(f"wrote {len(WALL_ROWS) * len(THEMES)} wall strips to {WALL}")
+print(f"synced README icon wall: {len(ICONS)} icons x {len(THEMES)} themes, {len(ICON_ROWS)} rows")
