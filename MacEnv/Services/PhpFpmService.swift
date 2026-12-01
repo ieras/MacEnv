@@ -11,13 +11,11 @@ final class PhpFpmService {
 
     init(root: URL) { self.root = root }
 
-    private func num(_ version: PhpVersion) -> String { version.version.split(separator: ".").prefix(2).joined() }
-
     private func supervisor(_ version: PhpVersion) -> ProcessSupervisor {
-        if let item = supervisors[num(version)] { return item }
+        if let item = supervisors[version.fpmSlot] { return item }
         let item = ProcessSupervisor(marker: versionDirectory(version).path)
         item.onExit = { [weak self] in self?.onExit?() }
-        supervisors[num(version)] = item
+        supervisors[version.fpmSlot] = item
         return item
     }
 
@@ -25,9 +23,9 @@ final class PhpFpmService {
     var anyRunning: Bool { supervisors.values.contains { $0.isRunning } }
 
     func configURL(_ version: PhpVersion) -> URL { versionDirectory(version).appendingPathComponent("php-fpm.conf") }
-    func socketPath(_ version: PhpVersion) -> String { "/tmp/macenv-php-cgi-\(num(version)).sock" }
+    func socketPath(_ version: PhpVersion) -> String { "/tmp/macenv-php-cgi-\(version.fpmSlot).sock" }
 
-    private func versionDirectory(_ version: PhpVersion) -> URL { directory.appendingPathComponent(num(version), isDirectory: true) }
+    private func versionDirectory(_ version: PhpVersion) -> URL { directory.appendingPathComponent(version.fpmSlot, isDirectory: true) }
 
     func prepare(_ version: PhpVersion) throws {
         let fm = FileManager.default
@@ -37,20 +35,13 @@ final class PhpFpmService {
         guard !fm.fileExists(atPath: file.path),
               let template = Bundle.main.url(forResource: "PhpDefaults", withExtension: nil)?.appendingPathComponent("php-fpm.conf") else { return }
         try String(contentsOf: template, encoding: .utf8)
-            .replacingOccurrences(of: "##PHP-CGI-VERSION##", with: num(version))
+            .replacingOccurrences(of: "##PHP-CGI-VERSION##", with: version.fpmSlot)
             .write(to: file, atomically: true, encoding: .utf8)
     }
 
     func adopt(_ versions: [PhpVersion]) async {
-        for version in versions { try? prepare(version) }
-        if !anyRunning {
-            let live = Set(versions.map { num($0) })
-            for item in (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []
-            where !live.contains(item.lastPathComponent) {
-                try? FileManager.default.removeItem(at: item)
-            }
-        }
         for version in versions {
+            try? prepare(version)
             let item = supervisor(version)
             guard !item.isRunning else { continue }
             let existing = try? await item.find("php-fpm")

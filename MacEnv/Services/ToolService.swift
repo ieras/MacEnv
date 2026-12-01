@@ -37,7 +37,7 @@ extension PortListHost {
     }
 
     func portAction(_ action: String, _ item: PortItem) {
-        state.runStreaming(taskTitle(action, item.name)) { report, _ in
+        state.runStreaming(taskTitle(action, item.name)) { report in
             try await self.services.tools.port(action, app: self.portApp, name: item.name, report: report)
             await self.loadPortItems()
             await self.refresh()
@@ -87,11 +87,11 @@ final class ToolService {
         }.sorted { $0.name < $1.name }
     }
 
-    func installBrew(report: @escaping (String) -> Void, onStart: @escaping (Process) -> Void) async throws {
+    func installBrew(report: @escaping (String) -> Void) async throws {
         try await privileged("mkdir -p \(brewPrefix) && chown \(getuid()):\(getgid()) \(brewPrefix)")
         let script = try await download(Self.brewInstaller, named: "homebrew-install.sh", report: report)
         let status = try await Command.stream("/bin/bash", [script.path], environment: ["NONINTERACTIVE": "1"],
-                                              onStart: onStart, onOutput: report)
+                                              onOutput: report)
         guard status == 0 else { throw CommandError(message: L("error.toolCommandFailed") + "（\(status)）") }
     }
 
@@ -334,9 +334,9 @@ final class ToolService {
         return result.sorted { $0.id < $1.id }
     }
 
-    func installSDKMAN(report: @escaping (String) -> Void, onStart: @escaping (Process) -> Void) async throws {
+    func installSDKMAN(report: @escaping (String) -> Void) async throws {
         let script = try await download(Self.sdkmanInstaller, named: "sdkman-install.sh", report: report)
-        let status = try await Command.stream("/bin/zsh", [script.path], onStart: onStart, onOutput: report)
+        let status = try await Command.stream("/bin/zsh", [script.path], onOutput: report)
         guard status == 0 else { throw CommandError(message: L("error.toolCommandFailed") + "（\(status)）") }
     }
 
@@ -346,9 +346,9 @@ final class ToolService {
     }
 
     func uninstallSDKMANCandidate(_ candidate: String, version: String,
-                                  report: @escaping (String) -> Void, onStart: @escaping (Process) -> Void) async throws {
+                                  report: @escaping (String) -> Void) async throws {
         let command = "source \(singleQuoted(sdkmanInitScript.path)) && sdk uninstall \(singleQuoted(candidate)) \(singleQuoted(version))"
-        let status = try await Command.stream("/bin/zsh", ["-c", command], onStart: onStart, onOutput: report)
+        let status = try await Command.stream("/bin/zsh", ["-c", command], onOutput: report)
         guard status == 0 else { throw CommandError(message: L("error.toolCommandFailed") + "（\(status)）") }
     }
 

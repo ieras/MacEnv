@@ -71,7 +71,7 @@ final class EtcdViewModel: ObservableObject {
         do {
             if operation != "stop" { try await service.start(version) }
             else { try await service.stop() }
-            state.message = "etcd " + (operation == "start" ? L("message.started") : L("message.stopped"))
+            state.message = "etcd " + serviceActionResult(operation)
             await refresh()
         } catch {
             state.message = error.localizedDescription
@@ -89,9 +89,9 @@ final class EtcdViewModel: ObservableObject {
     }
 
     func brewAction(_ action: String, _ formula: String) {
-        state.runStreaming(taskTitle(action, formula)) { report, attach in
+        state.runStreaming(taskTitle(action, formula)) { report in
             if action == "uninstall" { try await self.services.etcd.stop() }
-            try await Brew.run(action, formula: formula, report: report, onStart: attach)
+            try await Brew.run(action, formula: formula, report: report)
             await self.refresh()
         }
     }
@@ -113,8 +113,8 @@ final class EtcdViewModel: ObservableObject {
     func installStatic(_ version: StaticVersion) {
         let target = services.etcd.versionsDirectory.appendingPathComponent("etcd-\(version.version)")
         guard !(versions.contains { $0.directory.resolvingSymlinksInPath() == target.resolvingSymlinksInPath() && running($0) }) else { state.message = L("message.stopFirst"); return }
-        state.runStreaming(String(format: L("message.installingFor"), "etcd \(version.version)"), packageDirectory: target) { report, attach in
-            try await self.services.catalog("etcd").install(version, report: report, onStart: attach)
+        state.runStreaming(String(format: L("message.installingFor"), "etcd \(version.version)"), packageDirectory: target) { report in
+            try await self.services.catalog("etcd").install(version, report: report)
             self.staticVersions = try await self.services.catalog("etcd").fetch(customEndpoint: self.state.catalogURL)
             await self.refresh()
         }
@@ -123,7 +123,7 @@ final class EtcdViewModel: ObservableObject {
     func uninstallStatic(_ version: StaticVersion) {
         let target = services.etcd.versionsDirectory.appendingPathComponent("etcd-\(version.version)")
         guard !(versions.contains { $0.directory.resolvingSymlinksInPath() == target.resolvingSymlinksInPath() && running($0) }) else { state.message = L("message.stopFirst"); return }
-        state.runStreaming(String(format: L("message.uninstallingFor"), "etcd \(version.version)"), packageDirectory: target) { _, _ in
+        state.runStreaming(String(format: L("message.uninstallingFor"), "etcd \(version.version)"), packageDirectory: target) { _ in
             try self.services.catalog("etcd").uninstall(version)
             self.staticVersions = try await self.services.catalog("etcd").fetch(customEndpoint: self.state.catalogURL)
             await self.refresh()

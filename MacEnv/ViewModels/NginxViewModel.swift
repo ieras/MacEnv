@@ -75,7 +75,7 @@ final class NginxViewModel: ObservableObject, PortListHost {
             switch operation {
             case "start", "restart":
                 try await start(version)
-                state.message = L("message.nginxStarted") + version.version
+                state.message = operation == "restart" ? "Nginx \(version.version) " + serviceActionResult(operation) : L("message.nginxStarted") + version.version
             case "stop":
                 try await stop(version)
                 state.message = L("message.nginxStopped")
@@ -139,8 +139,8 @@ final class NginxViewModel: ObservableObject, PortListHost {
     func installStatic(_ version: StaticVersion) {
         let target = services.root.appendingPathComponent("server/nginx/versions").appendingPathComponent("nginx-\(version.version)")
         guard !(versions.contains { $0.directory.resolvingSymlinksInPath() == target.resolvingSymlinksInPath() && running($0) }) else { state.message = L("message.stopFirst"); return }
-        state.runStreaming(String(format: L("message.installingFor"), "Nginx \(version.version)"), packageDirectory: target) { report, attach in
-            try await self.services.catalog("nginx").install(version, report: report, onStart: attach)
+        state.runStreaming(String(format: L("message.installingFor"), "Nginx \(version.version)"), packageDirectory: target) { report in
+            try await self.services.catalog("nginx").install(version, report: report)
             self.staticVersions = try await self.services.catalog("nginx").fetch(customEndpoint: self.state.catalogURL)
             self.versions = try await self.services.nginx.installedVersions(customDirectories: self.customDirectories)
         }
@@ -150,7 +150,7 @@ final class NginxViewModel: ObservableObject, PortListHost {
         let target = services.root.appendingPathComponent("server/nginx/versions").appendingPathComponent("nginx-\(version.version)")
         guard !(versions.contains { $0.directory.resolvingSymlinksInPath() == target.resolvingSymlinksInPath() && running($0) }) else { state.message = L("message.stopFirst"); return }
 
-        state.runStreaming(String(format: L("message.uninstallingFor"), "Nginx \(version.version)"), packageDirectory: target) { _, _ in
+        state.runStreaming(String(format: L("message.uninstallingFor"), "Nginx \(version.version)"), packageDirectory: target) { _ in
             try self.services.catalog("nginx").uninstall(version)
             self.staticVersions = try await self.services.catalog("nginx").fetch(customEndpoint: self.state.catalogURL)
             self.versions = try await self.services.nginx.installedVersions(customDirectories: self.customDirectories)
@@ -158,9 +158,9 @@ final class NginxViewModel: ObservableObject, PortListHost {
     }
 
     func brewAction(_ action: String) {
-        state.runStreaming(taskTitle(action, "nginx")) { report, attach in
+        state.runStreaming(taskTitle(action, "nginx")) { report in
             if action == "uninstall" { try await self.services.nginx.stopAll() }
-            try await Brew.run(action, formula: "nginx", report: report, onStart: attach)
+            try await Brew.run(action, formula: "nginx", report: report)
             await self.refresh()
         }
     }

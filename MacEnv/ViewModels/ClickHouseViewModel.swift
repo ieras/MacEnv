@@ -68,7 +68,7 @@ final class ClickHouseViewModel: ObservableObject {
         do {
             if operation != "stop" { try await service.start(version) }
             else { try await service.stop() }
-            state.message = "ClickHouse " + (operation == "start" ? L("message.started") : L("message.stopped"))
+            state.message = "ClickHouse " + serviceActionResult(operation)
             await refresh()
         } catch {
             state.message = error.localizedDescription
@@ -102,8 +102,8 @@ final class ClickHouseViewModel: ObservableObject {
     func installStatic(_ version: StaticVersion) {
         let target = services.clickhouse.versionsDirectory.appendingPathComponent("clickhouse-\(version.version)")
         guard !(versions.contains { $0.directory.resolvingSymlinksInPath() == target.resolvingSymlinksInPath() && running($0) }) else { state.message = L("message.stopFirst"); return }
-        state.runStreaming(String(format: L("message.installingFor"), "ClickHouse \(version.version)"), packageDirectory: target) { report, attach in
-            try await self.services.catalog("clickhouse").install(version, report: report, onStart: attach)
+        state.runStreaming(String(format: L("message.installingFor"), "ClickHouse \(version.version)"), packageDirectory: target) { report in
+            try await self.services.catalog("clickhouse").install(version, report: report)
             self.staticVersions = try await self.services.catalog("clickhouse").fetch(customEndpoint: self.state.catalogURL)
             await self.refresh()
         }
@@ -112,7 +112,7 @@ final class ClickHouseViewModel: ObservableObject {
     func uninstallStatic(_ version: StaticVersion) {
         let target = services.clickhouse.versionsDirectory.appendingPathComponent("clickhouse-\(version.version)")
         guard !(versions.contains { $0.directory.resolvingSymlinksInPath() == target.resolvingSymlinksInPath() && running($0) }) else { state.message = L("message.stopFirst"); return }
-        state.runStreaming(String(format: L("message.uninstallingFor"), "ClickHouse \(version.version)"), packageDirectory: target) { _, _ in
+        state.runStreaming(String(format: L("message.uninstallingFor"), "ClickHouse \(version.version)"), packageDirectory: target) { _ in
             try self.services.catalog("clickhouse").uninstall(version)
             self.staticVersions = try await self.services.catalog("clickhouse").fetch(customEndpoint: self.state.catalogURL)
             await self.refresh()

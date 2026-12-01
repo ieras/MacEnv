@@ -33,11 +33,11 @@ final class ComposerService {
         return result.sorted { $0.version.compare($1.version, options: .numeric) == .orderedDescending }
     }
 
-    func install(_ version: StaticVersion, report: @escaping (String) -> Void = { _ in }, onStart: ((Process) -> Void)? = nil) async throws {
+    func install(_ version: StaticVersion, report: @escaping (String) -> Void = { _ in }) async throws {
         let bin = versionsDirectory.appendingPathComponent("composer-\(version.version)").appendingPathComponent("bin")
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
         let composer = bin.appendingPathComponent("composer")
-        try await Command.download(version.url, to: composer, report: report, onStart: onStart)
+        try await Command.download(version.url, to: composer, report: report)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: composer.path)
     }
 

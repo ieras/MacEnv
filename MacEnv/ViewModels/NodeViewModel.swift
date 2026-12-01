@@ -93,8 +93,8 @@ final class NodeViewModel: ObservableObject, PortListHost {
     }
 
     func installStatic(_ version: StaticVersion) {
-        state.runStreaming(String(format: L("message.installingFor"), "Node \(version.version)")) { report, attach in
-            try await self.services.catalog("node").install(version, report: report, onStart: attach)
+        state.runStreaming(String(format: L("message.installingFor"), "Node \(version.version)")) { report in
+            try await self.services.catalog("node").install(version, report: report)
             await self.services.node.clearQuarantine(version)
             self.staticVersions = try await self.services.catalog("node").fetch(customEndpoint: self.state.catalogURL)
             await self.refresh()
@@ -102,7 +102,7 @@ final class NodeViewModel: ObservableObject, PortListHost {
     }
 
     func uninstallStatic(_ version: StaticVersion) {
-        state.runStreaming(String(format: L("message.uninstallingFor"), "Node \(version.version)")) { _, _ in
+        state.runStreaming(String(format: L("message.uninstallingFor"), "Node \(version.version)")) { _ in
             try self.services.catalog("node").uninstall(version)
             self.staticVersions = try await self.services.catalog("node").fetch(customEndpoint: self.state.catalogURL)
             await self.refresh()
@@ -110,8 +110,8 @@ final class NodeViewModel: ObservableObject, PortListHost {
     }
 
     func brewAction(_ action: String, formula: String) {
-        state.runStreaming(taskTitle(action, formula)) { report, attach in
-            try await Brew.run(action, formula: formula, report: report, onStart: attach)
+        state.runStreaming(taskTitle(action, formula)) { report in
+            try await Brew.run(action, formula: formula, report: report)
             await self.refresh()
         }
     }
@@ -144,11 +144,11 @@ final class NodeViewModel: ObservableObject, PortListHost {
             title = String(format: L("message.uninstallingFor"), "\(manager) \(version)")
             verb = action
         }
-        state.runStreaming(title) { report, attach in
+        state.runStreaming(title) { report in
             if manager == "nvm" {
-                try await self.services.node.nvm(verb, version: version, onStart: attach, onOutput: report)
+                try await self.services.node.nvm(verb, version: version, onOutput: report)
             } else {
-                try await self.services.node.fnm(verb, version: version, onStart: attach, onOutput: report)
+                try await self.services.node.fnm(verb, version: version, onOutput: report)
             }
             await self.refresh()
         }
@@ -162,14 +162,14 @@ final class NodeViewModel: ObservableObject, PortListHost {
                 let directory: URL? = manager == "nvm" ? await self.services.node.nvmRoot() : await self.services.node.fnmDirectory()
                 if let directory { try? self.services.paths.removeLinks(pointingInside: directory) }
                 try await self.services.node.uninstallManager(manager)
-                _ = try self.services.paths.removeLines(containing: manager, from: self.services.node.profileFiles)
+                try await self.services.paths.removeProfileSetup(manager, from: self.services.node.profileFiles)
                 await self.checkManagers()
                 await self.refresh()
             }
         } else {
             let title = String(format: L(action == "install" ? "node.installingManager" : "node.updatingManager"), manager)
-            state.runStreaming(title) { report, attach in
-                try await self.services.node.installManager(manager, onStart: attach, onOutput: report)
+            state.runStreaming(title) { report in
+                try await self.services.node.installManager(manager, onOutput: report)
                 await self.checkManagers()
                 await self.refresh()
             }

@@ -69,15 +69,15 @@ final class MkCertViewModel: ObservableObject, PortListHost {
     }
 
     func installStatic(_ version: StaticVersion) {
-        state.runStreaming(String(format: L("message.installingFor"), "mkcert \(version.version)")) { report, attach in
-            try await self.services.catalog("mkcert").install(version, report: report, onStart: attach)
+        state.runStreaming(String(format: L("message.installingFor"), "mkcert \(version.version)")) { report in
+            try await self.services.catalog("mkcert").install(version, report: report)
             await self.loadStatic()
             await self.refresh()
         }
     }
 
     func uninstallStatic(_ version: StaticVersion) {
-        state.runStreaming(String(format: L("message.uninstallingFor"), "mkcert \(version.version)")) { _, _ in
+        state.runStreaming(String(format: L("message.uninstallingFor"), "mkcert \(version.version)")) { _ in
             try self.services.catalog("mkcert").uninstall(version)
             await self.loadStatic()
             await self.refresh()
@@ -85,8 +85,8 @@ final class MkCertViewModel: ObservableObject, PortListHost {
     }
 
     func brewAction(_ action: String, _ formula: String) {
-        state.runStreaming(taskTitle(action, formula)) { report, attach in
-            try await Brew.run(action, formula: formula, report: report, onStart: attach)
+        state.runStreaming(taskTitle(action, formula)) { report in
+            try await Brew.run(action, formula: formula, report: report)
             await self.refresh()
         }
     }

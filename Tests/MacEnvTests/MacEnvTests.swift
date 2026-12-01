@@ -673,13 +673,113 @@ final class RuntimeRegressionTests: XCTestCase {
         }
     }
 
+    func testRefreshKeepsMissingFpmVersionAndItsNginxInclude() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let fpm = PhpFpmService(root: root)
+        let slot = fpm.directory.appendingPathComponent("84")
+        try fm.createDirectory(at: slot.appendingPathComponent("log"), withIntermediateDirectories: true)
+        let config = slot.appendingPathComponent("php-fpm.conf")
+        let log = slot.appendingPathComponent("log/php-fpm.log")
+        try Data("custom pool".utf8).write(to: config)
+        try Data("previous run".utf8).write(to: log)
+        await fpm.adopt([])
+        let nginx = NginxService(root: root)
+        try nginx.prepare()
+        XCTAssertEqual(try Data(contentsOf: config), Data("custom pool".utf8))
+        XCTAssertEqual(try Data(contentsOf: log), Data("previous run".utf8))
+        XCTAssertTrue(fm.fileExists(atPath: nginx.common.appendingPathComponent("conf/enable-php-84.conf").path))
+    }
+
+    func testUninstallPreservesMixedShellConfiguration() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent(".zshrc")
+        let paths = PathService(root: root, home: root)
+        let custom = """
+        # MacPorts and nvm
+        export PATH="/opt/local/bin:$HOME/company/bin:$PATH"
+        alias tools='echo sdkman fnm gvm'
+        if false; then
+        source ~/.gvm/scripts/gvm
+        fi
+        cat <<'EXAMPLE'
+        export NVM_DIR="$HOME/.nvm"
+        EXAMPLE
+        """
+        for (tool, setup) in [("macports", #"export PATH="/opt/local/bin:/opt/local/sbin:$PATH""#),
+                              ("nvm", #"export NVM_DIR="$HOME/.nvm""#),
+                              ("fnm", #"eval "$(fnm env --use-on-cd)""#),
+                              ("sdkman", #"export SDKMAN_DIR="$HOME/.sdkman""#),
+                              ("gvm", "source ~/.gvm/scripts/gvm")] {
+            try (custom + "\n" + setup).write(to: file, atomically: true, encoding: .utf8)
+            try await paths.removeProfileSetup(tool, from: [file])
+            XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), custom + "\n", tool)
+        }
+    }
+
+    func testExternalPathSourcesRequireAWholePathEntry() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let rc = root.appendingPathComponent(".zshrc")
+        let list = root.appendingPathComponent("paths")
+        try """
+        # export PATH=/comment
+        alias example='echo /unrelated'
+        export PATH="/opt/tool/bin-extra:/opt/path with spaces/bin:$PATH"
+        export PATH="$(dynamic)/bin:$PATH"
+        """.write(to: rc, atomically: true, encoding: .utf8)
+        try "/etc/list-bin\n".write(to: list, atomically: true, encoding: .utf8)
+        XCTAssertEqual(PathService.pathSources(in: [rc, list]),
+                       ["/opt/tool/bin-extra": "\(tilde(rc.path)):3", "/opt/path with spaces/bin": "\(tilde(rc.path)):3",
+                        "/etc/list-bin": "\(tilde(list.path)):1"])
+    }
+
+    func testRemovingLinksIncludesExactAndDanglingTargetsOnlyInPackage() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? fm.removeItem(at: root) }
+        let paths = PathService(root: root, home: root)
+        let package = root.appendingPathComponent("tool-1", isDirectory: true)
+        try fm.createDirectory(at: paths.envDirectory, withIntermediateDirectories: true)
+        for (name, target) in [("exact", package.path), ("child", "../tool-1/missing"), ("other", "../tool-10")] {
+            try fm.createSymbolicLink(atPath: paths.envDirectory.appendingPathComponent(name).path, withDestinationPath: target)
+        }
+        try paths.removeLinks(pointingInside: package)
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: paths.envDirectory.path), ["other"])
+    }
+
+    func testCancellingStreamingTaskStopsItsInstallerChild() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let ready = root.appendingPathComponent("ready")
+        let finished = root.appendingPathComponent("finished")
+        let state = AppState()
+        state.runStreaming("install") { report in
+            _ = try await Command.stream("/bin/sh", ["-c",
+                "(/usr/bin/touch \(singleQuoted(ready.path)); /bin/sleep 0.6; /usr/bin/touch \(singleQuoted(finished.path))) & wait"
+            ], onOutput: report)
+        }
+        for _ in 0..<200 where !FileManager.default.fileExists(atPath: ready.path) { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: ready.path))
+        state.cancelTask()
+        for _ in 0..<200 where state.taskRunning { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertFalse(state.taskRunning)
+        try await Task.sleep(nanoseconds: 700_000_000)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: finished.path))
+    }
+
     func testLateStreamingOutputCannotPolluteNewTask() async throws {
         let state = AppState()
         var oldReport: ((String) -> Void)?
-        state.runStreaming("first") { report, _ in oldReport = report }
+        state.runStreaming("first") { report in oldReport = report }
         for _ in 0..<20 where state.taskRunning { try await Task.sleep(nanoseconds: 10_000_000) }
         state.dismissTask()
-        state.runStreaming("second") { _, _ in try await Task.sleep(nanoseconds: 100_000_000) }
+        state.runStreaming("second") { _ in try await Task.sleep(nanoseconds: 100_000_000) }
         oldReport?("stale output")
         XCTAssertFalse(state.task?.log.contains("stale output") ?? true)
         state.cancelTask()

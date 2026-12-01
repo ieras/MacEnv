@@ -77,13 +77,13 @@ final class PhpService {
         return result.sorted { $0.version.compare($1.version, options: .numeric) == .orderedDescending }
     }
 
-    func install(_ version: StaticVersion, report: @escaping (String) -> Void = { _ in }, onStart: ((Process) -> Void)? = nil) async throws {
+    func install(_ version: StaticVersion, report: @escaping (String) -> Void = { _ in }) async throws {
         let cli = URL(string: version.url.absoluteString.replacingOccurrences(of: "-fpm-", with: "-cli-")) ?? version.url
         let cliArchive = archives.appendingPathComponent("static-php-\(version.version).tar.gz")
         let fpmArchive = archives.appendingPathComponent("static-php-\(version.version)-fpm.tar.gz")
         try FileManager.default.createDirectory(at: archives, withIntermediateDirectories: true)
-        try await download(cli, to: cliArchive, report: report, onStart: onStart)
-        try await download(version.url, to: fpmArchive, report: report, onStart: onStart)
+        try await download(cli, to: cliArchive, report: report)
+        try await download(version.url, to: fpmArchive, report: report)
 
         let target = versionsDirectory.appendingPathComponent("php-\(version.version)")
         let staging = versionsDirectory.appendingPathComponent(".staging-" + UUID().uuidString)
@@ -244,15 +244,15 @@ final class PhpService {
         "php" + version.majorMinor.replacingOccurrences(of: ".", with: "") + "-" + name
     }
 
-    func installExtension(_ name: String, for version: PhpVersion, report: @escaping (String) -> Void = { _ in }, onStart: ((Process) -> Void)? = nil) async throws -> String {
+    func installExtension(_ name: String, for version: PhpVersion, report: @escaping (String) -> Void = { _ in }) async throws -> String {
         guard let directory = await extensionDirectory(version) else {
             throw CommandError(message: L("error.phpExtensionUnsupported"))
         }
-        try await Brew.run("install", formula: "shivammathur/extensions/\(name)@\(version.majorMinor)", report: report, onStart: onStart)
+        try await Brew.run("install", formula: "shivammathur/extensions/\(name)@\(version.majorMinor)", report: report)
         let keg = URL(fileURLWithPath: "\(Self.cellar)/\(name)@\(version.majorMinor)", isDirectory: true)
         var source: URL?
         if let walker = FileManager.default.enumerator(at: keg, includingPropertiesForKeys: nil) {
-            source = walker.compactMap { $0 as? URL }.first { $0.pathExtension == "so" }
+            source = walker.lazy.compactMap { $0 as? URL }.first { $0.pathExtension == "so" }
         }
         guard let source else { throw CommandError(message: L("error.phpExtensionNotFound") + "（\(name)）") }
         let soname = source.lastPathComponent
@@ -263,11 +263,11 @@ final class PhpService {
         return soname
     }
 
-    func removeExtension(_ name: String, soname: String, for version: PhpVersion, report: @escaping (String) -> Void = { _ in }, onStart: ((Process) -> Void)? = nil) async throws {
+    func removeExtension(_ name: String, soname: String, for version: PhpVersion, report: @escaping (String) -> Void = { _ in }) async throws {
         if let directory = await extensionDirectory(version) {
             try? FileManager.default.removeItem(atPath: directory + "/" + soname)
         }
-        try? await Brew.run("uninstall", formula: "shivammathur/extensions/\(name)@\(version.majorMinor)", report: report, onStart: onStart)
+        try? await Brew.run("uninstall", formula: "shivammathur/extensions/\(name)@\(version.majorMinor)", report: report)
     }
 
     func setExtension(_ name: String, soname: String, enabled: Bool, for version: PhpVersion) async throws {
@@ -283,9 +283,9 @@ final class PhpService {
         try text.write(toFile: path, atomically: true, encoding: .utf8)
     }
 
-    private func download(_ source: URL, to archive: URL, report: @escaping (String) -> Void, onStart: ((Process) -> Void)? = nil) async throws {
+    private func download(_ source: URL, to archive: URL, report: @escaping (String) -> Void) async throws {
         if FileManager.default.fileExists(atPath: archive.path) { return }
-        try await Command.download(source, to: archive, report: report, onStart: onStart)
+        try await Command.download(source, to: archive, report: report)
     }
 
     private func extract(_ archive: URL, into directory: URL, report: @escaping (String) -> Void) async throws {

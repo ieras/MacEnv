@@ -44,10 +44,10 @@ final class SwooleService {
         return result.sorted { $0.version.compare($1.version, options: .numeric) == .orderedDescending }
     }
 
-    func install(_ version: StaticVersion, report: @escaping (String) -> Void = { _ in }, onStart: ((Process) -> Void)? = nil) async throws {
+    func install(_ version: StaticVersion, report: @escaping (String) -> Void = { _ in }) async throws {
         let archive = archives.appendingPathComponent("static-swoole-cli-\(version.version).tar.\(version.url.pathExtension)")
         try FileManager.default.createDirectory(at: archives, withIntermediateDirectories: true)
-        try await Command.download(version.url, to: archive, report: report, onStart: onStart)
+        try await Command.download(version.url, to: archive, report: report)
 
         let target = versionsDirectory.appendingPathComponent("swoole-cli-\(version.version)")
         try? FileManager.default.removeItem(at: target)

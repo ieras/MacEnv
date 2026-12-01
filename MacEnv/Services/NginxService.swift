@@ -47,7 +47,8 @@ final class NginxService {
         }
         if let template = try? String(contentsOf: defaults.appendingPathComponent("enable-php.conf"), encoding: .utf8) {
             let phpFpm = root.appendingPathComponent("server/php-fpm", isDirectory: true)
-            let versions = (try? fm.contentsOfDirectory(at: phpFpm, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []
+            let versions = ((try? fm.contentsOfDirectory(at: phpFpm, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? [])
+                .filter { $0.lastPathComponent.allSatisfy(\.isNumber) && fm.fileExists(atPath: $0.appendingPathComponent("php-fpm.conf").path) }
             for version in versions {
                 try? template.replacingOccurrences(of: "##VERSION##", with: version.lastPathComponent)
                     .write(to: common.appendingPathComponent("conf/enable-php-\(version.lastPathComponent).conf"), atomically: true, encoding: .utf8)

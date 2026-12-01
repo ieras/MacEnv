@@ -126,20 +126,20 @@ final class RustService {
 
     // MARK: - 静态包装卸
 
-    func install(_ version: StaticVersion, report: @escaping (String) -> Void = { _ in }, onStart: ((Process) -> Void)? = nil) async throws {
+    func install(_ version: StaticVersion, report: @escaping (String) -> Void = { _ in }) async throws {
         let fm = FileManager.default
         try fm.createDirectory(at: archives, withIntermediateDirectories: true)
         try fm.createDirectory(at: versionsDirectory, withIntermediateDirectories: true)
         let archive = archives.appendingPathComponent("static-rust-\(version.version).tar.xz")
         if !fm.fileExists(atPath: archive.path) {
-            try await Command.download(version.url, to: archive, report: report, onStart: onStart)
+            try await Command.download(version.url, to: archive, report: report)
         }
         let staging = versionsDirectory.appendingPathComponent(".staging-\(UUID().uuidString)", isDirectory: true)
         let target = versionsDirectory.appendingPathComponent("rust-\(version.version)", isDirectory: true)
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: staging) }
         let status = try await Command.stream("/usr/bin/tar", ["-xJf", archive.path, "-C", staging.path],
-                                              onStart: onStart, onOutput: report)
+                                              onOutput: report)
         guard status == 0 else {
             try? fm.removeItem(at: archive)
             throw CommandError(message: L("error.unpackFailed") + "（\(status)）")
@@ -151,7 +151,7 @@ final class RustService {
         }
         let out = staging.appendingPathComponent("out", isDirectory: true)
         let script = "cd \(singleQuoted(packageRoot.path)) && ./install.sh --prefix=/ --destdir=\(singleQuoted(out.path))"
-        let installStatus = try await Command.stream("/bin/sh", ["-c", script], onStart: onStart, onOutput: report)
+        let installStatus = try await Command.stream("/bin/sh", ["-c", script], onOutput: report)
         guard installStatus == 0 else {
             try? fm.removeItem(at: archive)
             throw CommandError(message: L("error.unpackFailed") + "（\(installStatus)）")
@@ -209,9 +209,9 @@ final class RustService {
         return name.isEmpty || name.hasPrefix("error") ? nil : name
     }
 
-    func rustup(_ arguments: [String], onStart: @escaping (Process) -> Void, onOutput: @escaping (String) -> Void) async throws {
+    func rustup(_ arguments: [String], onOutput: @escaping (String) -> Void) async throws {
         guard await rustupInstalled() else { throw CommandError(message: L("error.rustupMissing")) }
-        let status = try await Command.stream((await rustupBinary()).path, arguments, onStart: onStart, onOutput: onOutput)
+        let status = try await Command.stream((await rustupBinary()).path, arguments, onOutput: onOutput)
         guard status == 0 else { throw CommandError(message: L("error.rustupFailed") + "（\(status)）") }
     }
 
@@ -219,14 +219,14 @@ final class RustService {
 
     private static let rustupInstaller = "https://sh.rustup.rs"
 
-    func installManager(onStart: @escaping (Process) -> Void, onOutput: @escaping (String) -> Void) async throws {
+    func installManager(onOutput: @escaping (String) -> Void) async throws {
         let script = "curl --proto '=https' --tlsv1.2 -sSf \(Self.rustupInstaller) | sh -s -- -y"
-        let status = try await Command.stream("/bin/sh", ["-c", script], onStart: onStart, onOutput: onOutput)
+        let status = try await Command.stream("/bin/sh", ["-c", script], onOutput: onOutput)
         guard status == 0 else { throw CommandError(message: L("error.rustupFailed") + "（\(status)）") }
     }
 
-    func uninstallManager(onStart: @escaping (Process) -> Void, onOutput: @escaping (String) -> Void) async throws {
-        try await rustup(["self", "uninstall", "-y"], onStart: onStart, onOutput: onOutput)
+    func uninstallManager(onOutput: @escaping (String) -> Void) async throws {
+        try await rustup(["self", "uninstall", "-y"], onOutput: onOutput)
     }
 
     // MARK: - 工具

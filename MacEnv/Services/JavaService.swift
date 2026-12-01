@@ -124,9 +124,9 @@ final class JavaService {
     }
 
     func sdkmanJava(_ action: String, identifier: String,
-                    report: @escaping (String) -> Void, onStart: @escaping (Process) -> Void) async throws {
+                    report: @escaping (String) -> Void) async throws {
         let command = "source \(singleQuoted(tools.sdkmanInitScript.path)) && sdk \(action) java \(singleQuoted(identifier))"
-        let status = try await Command.stream("/bin/zsh", ["-c", command], onStart: onStart, onOutput: report)
+        let status = try await Command.stream("/bin/zsh", ["-c", command], onOutput: report)
         guard status == 0 else { throw CommandError(message: L("error.toolCommandFailed") + "（\(status)）") }
     }
 

@@ -74,7 +74,7 @@ final class PhpViewModel: ObservableObject, PortListHost {
         do {
             if action != "start" { try await services.phpFpm.stop(version) }
             if action != "stop" { try await services.phpFpm.start(version) }
-            state.message = action == "stop" ? "PHP-FPM " + L("message.stopped") : "PHP-FPM \(version.version) " + L("message.started")
+            state.message = (action == "stop" ? "PHP-FPM " : "PHP-FPM \(version.version) ") + serviceActionResult(action)
         } catch {
             state.message = error.localizedDescription
         }
@@ -128,8 +128,8 @@ final class PhpViewModel: ObservableObject, PortListHost {
     func installStatic(_ version: StaticVersion) {
         let target = services.php.versionsDirectory.appendingPathComponent("php-\(version.version)")
         guard !(versions.contains { $0.directory.resolvingSymlinksInPath() == target.resolvingSymlinksInPath() && services.phpFpm.running($0) }) else { state.message = L("message.stopFirst"); return }
-        state.runStreaming(String(format: L("message.installingFor"), "PHP \(version.version)"), packageDirectory: target) { report, attach in
-            try await self.services.php.install(version, report: report, onStart: attach)
+        state.runStreaming(String(format: L("message.installingFor"), "PHP \(version.version)"), packageDirectory: target) { report in
+            try await self.services.php.install(version, report: report)
             self.staticVersions = try await self.services.catalog("php").fetch(customEndpoint: self.state.catalogURL)
             await self.refresh()
         }
@@ -138,7 +138,7 @@ final class PhpViewModel: ObservableObject, PortListHost {
     func uninstallStatic(_ version: StaticVersion) {
         let target = services.php.versionsDirectory.appendingPathComponent("php-\(version.version)")
         guard !(versions.contains { $0.directory.resolvingSymlinksInPath() == target.resolvingSymlinksInPath() && services.phpFpm.running($0) }) else { state.message = L("message.stopFirst"); return }
-        state.runStreaming(String(format: L("message.uninstallingFor"), "PHP \(version.version)"), packageDirectory: target) { _, _ in
+        state.runStreaming(String(format: L("message.uninstallingFor"), "PHP \(version.version)"), packageDirectory: target) { _ in
             try self.services.catalog("php").uninstall(version)
             self.staticVersions = try await self.services.catalog("php").fetch(customEndpoint: self.state.catalogURL)
             await self.refresh()
@@ -146,8 +146,8 @@ final class PhpViewModel: ObservableObject, PortListHost {
     }
 
     func brewAction(_ action: String, formula: String) {
-        state.runStreaming(taskTitle(action, formula)) { report, attach in
-            try await Brew.run(action, formula: formula, report: report, onStart: attach)
+        state.runStreaming(taskTitle(action, formula)) { report in
+            try await Brew.run(action, formula: formula, report: report)
             await self.refresh()
         }
     }
@@ -216,13 +216,13 @@ final class PhpViewModel: ObservableObject, PortListHost {
 
     func installExtension(_ item: PhpExtension) {
         guard let version = selectedVersion else { return }
-        state.runStreaming(String(format: L("message.installingFor"), "\(item.name)@\(version.majorMinor)")) { report, attach in
+        state.runStreaming(String(format: L("message.installingFor"), "\(item.name)@\(version.majorMinor)")) { report in
             let soname: String
             if self.extensionSource == "macports" {
                 try await self.services.php.macportsInstall(item.name, for: version)
                 soname = item.soname
             } else {
-                soname = try await self.services.php.installExtension(item.name, for: version, report: report, onStart: attach)
+                soname = try await self.services.php.installExtension(item.name, for: version, report: report)
             }
             try await self.services.php.setExtension(item.name, soname: soname, enabled: true, for: version)
             self.loadExtensions(version)
@@ -249,12 +249,12 @@ final class PhpViewModel: ObservableObject, PortListHost {
 
     func removeExtension(_ item: PhpExtension) {
         guard let version = selectedVersion else { return }
-        state.runStreaming(String(format: L("message.uninstallingFor"), "\(item.name)@\(version.majorMinor)")) { report, attach in
+        state.runStreaming(String(format: L("message.uninstallingFor"), "\(item.name)@\(version.majorMinor)")) { report in
             try await self.services.php.setExtension(item.name, soname: item.soname, enabled: false, for: version)
             if self.extensionSource == "macports" {
                 try await self.services.php.macportsRemove(item.name, for: version)
             } else {
-                try await self.services.php.removeExtension(item.name, soname: item.soname, for: version, report: report, onStart: attach)
+                try await self.services.php.removeExtension(item.name, soname: item.soname, for: version, report: report)
             }
             self.loadExtensions(version)
         }
@@ -320,7 +320,7 @@ final class PhpViewModel: ObservableObject, PortListHost {
         Task {
             let ini = ((try? await services.php.iniPath(version)).flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }) ?? ""
             logPath = IniFile.value("error_log", in: ini) ?? ""
-            logText = logPath.isEmpty ? "" : ((try? String(contentsOfFile: logPath, encoding: .utf8)).map { String($0.suffix(512_000)) } ?? "")
+            logText = logPath.isEmpty ? "" : readLogTail(URL(fileURLWithPath: logPath))
         }
     }
 }

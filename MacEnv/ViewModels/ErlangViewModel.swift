@@ -50,8 +50,8 @@ final class ErlangViewModel: ObservableObject, PortListHost {
     var portApp: String { "erlang" }
 
     func brewAction(_ action: String, formula: String) {
-        state.runStreaming(taskTitle(action, formula)) { report, attach in
-            try await Brew.run(action, formula: formula, report: report, onStart: attach)
+        state.runStreaming(taskTitle(action, formula)) { report in
+            try await Brew.run(action, formula: formula, report: report)
             await self.refresh()
         }
     }

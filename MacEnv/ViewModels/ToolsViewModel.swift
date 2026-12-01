@@ -51,29 +51,29 @@ final class ToolsViewModel: ObservableObject {
     // MARK: - Homebrew
 
     func installBrew() {
-        state.runStreaming(L("tools.installBrew")) { report, attach in
-            try await self.services.tools.installBrew(report: report, onStart: attach)
+        state.runStreaming(L("tools.installBrew")) { report in
+            try await self.services.tools.installBrew(report: report)
             await self.finish()
         }
     }
 
     func updateBrew() {
-        state.runStreaming(L("tools.updateBrew")) { report, attach in
-            try await Brew.run("update", formula: "brew", report: report, onStart: attach)
+        state.runStreaming(L("tools.updateBrew")) { report in
+            try await Brew.run("update", formula: "brew", report: report)
             await self.finish()
         }
     }
 
     func uninstallBrew() {
-        state.runStreaming(L("tools.uninstallBrew")) { report, _ in
+        state.runStreaming(L("tools.uninstallBrew")) { report in
             try await self.services.tools.uninstallBrew(report: report)
             await self.finish()
         }
     }
 
     func uninstallBrewFormula(_ item: ToolItem) {
-        state.runStreaming(taskTitle("uninstall", item.name)) { report, attach in
-            try await Brew.run("uninstall", formula: item.name, report: report, onStart: attach)
+        state.runStreaming(taskTitle("uninstall", item.name)) { report in
+            try await Brew.run("uninstall", formula: item.name, report: report)
             await self.refresh()
         }
     }
@@ -81,23 +81,23 @@ final class ToolsViewModel: ObservableObject {
     // MARK: - MacPorts
 
     func installMacPorts() {
-        state.runStreaming(L("tools.installMacPorts")) { report, _ in
+        state.runStreaming(L("tools.installMacPorts")) { report in
             try await self.services.tools.installMacPorts(report: report)
             await self.finish()
         }
     }
 
     func uninstallMacPorts() {
-        state.runStreaming(L("tools.uninstallMacPorts")) { report, _ in
+        state.runStreaming(L("tools.uninstallMacPorts")) { report in
             try await self.services.tools.uninstallMacPorts(report: report)
             try self.services.paths.removeLinks(pointingInside: URL(fileURLWithPath: "/opt/local", isDirectory: true))
-            _ = try self.services.paths.removeLines(containing: "/opt/local", from: [".zprofile", ".zshrc", ".profile", ".bash_profile", ".bash_login"].map { FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent($0) })
+            try await self.services.paths.removeProfileSetup("macports", from: [".zprofile", ".zshrc", ".profile", ".bash_profile", ".bash_login"].map { FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent($0) })
             await self.finish()
         }
     }
 
     func uninstallMacPortsPort(_ item: ToolItem) {
-        state.runStreaming(taskTitle("uninstall", item.name)) { report, _ in
+        state.runStreaming(taskTitle("uninstall", item.name)) { report in
             try await self.services.tools.uninstallMacPortsPort(item.name, report: report)
             await self.refresh()
         }
@@ -106,25 +106,25 @@ final class ToolsViewModel: ObservableObject {
     // MARK: - SDKMAN
 
     func installSDKMAN() {
-        state.runStreaming(L("tools.installSDKMAN")) { report, attach in
-            try await self.services.tools.installSDKMAN(report: report, onStart: attach)
+        state.runStreaming(L("tools.installSDKMAN")) { report in
+            try await self.services.tools.installSDKMAN(report: report)
             await self.finish()
         }
     }
 
     func uninstallSDKMAN() {
-        state.runStreaming(L("tools.uninstallSDKMAN")) { report, _ in
+        state.runStreaming(L("tools.uninstallSDKMAN")) { report in
             _ = report
             try self.services.paths.removeLinks(pointingInside: self.services.tools.sdkmanRoot)
             try self.services.tools.uninstallSDKMAN()
-            _ = try self.services.paths.removeLines(containing: "sdkman", from: self.services.tools.sdkmanProfileFiles)
+            try await self.services.paths.removeProfileSetup("sdkman", from: self.services.tools.sdkmanProfileFiles)
             await self.finish()
         }
     }
 
     func uninstallSDKMANCandidate(_ item: ToolItem) {
-        state.runStreaming(taskTitle("uninstall", "\(item.name) \(item.version)")) { report, attach in
-            try await self.services.tools.uninstallSDKMANCandidate(item.name, version: item.version, report: report, onStart: attach)
+        state.runStreaming(taskTitle("uninstall", "\(item.name) \(item.version)")) { report in
+            try await self.services.tools.uninstallSDKMANCandidate(item.name, version: item.version, report: report)
             await self.refresh()
         }
     }

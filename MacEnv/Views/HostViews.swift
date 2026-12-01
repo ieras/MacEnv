@@ -21,7 +21,7 @@ struct HostManagementView: View {
         }
         .onChange(of: tab) { value in if value == 2 { vm.loadLog() } }
         .task { await vm.refresh() }
-        .sheet(item: $editing) { HostEditorView(vm: vm, host: $0) }
+        .sheet(item: $editing) { HostEditorView(vm: vm, php: app.phpVM, host: $0) }
         .sheet(item: $configHost) { HostConfigView(vm: vm, host: $0) }
         .alert(L("alert.deleteHostTitle"), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             Button(L("action.cancel"), role: .cancel) { deleting = nil }
@@ -235,6 +235,7 @@ struct HostManagementView: View {
 // MARK: - 站点编辑
 
 struct HostEditorView: View {
+    @ObservedObject var php: PhpViewModel
     @ObservedObject var vm: HostViewModel
     @Environment(\.dismiss) private var dismiss
     @State private var host: Host
@@ -242,7 +243,8 @@ struct HostEditorView: View {
     @State private var rewriteTemplate = ""
     @State private var rewriteTemplates: [(String, String)] = []
 
-    init(vm: HostViewModel, host: Host) {
+    init(vm: HostViewModel, php: PhpViewModel, host: Host) {
+        self.php = php
         self.vm = vm
         var item = host
         if !vm.hosts.contains(where: { $0.id == host.id }), item.name.isEmpty {
@@ -278,7 +280,7 @@ struct HostEditorView: View {
                         field("PHP") {
                             Picker("", selection: $host.phpVersion) {
                                 Text(L("host.phpStatic")).tag("")
-                                ForEach(vm.phpVersions, id: \.self) { version in
+                                ForEach(Set(php.versions.map(\.fpmSlot) + [host.phpVersion]).subtracting([""]).sorted(), id: \.self) { version in
                                     Text(vm.phpLabel(version)).tag(version)
                                 }
                             }

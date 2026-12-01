@@ -153,6 +153,7 @@
 "message.stopFirst" = "请先停止 Nginx";
 "message.aliasExists" = "别名已存在";
 "message.started" = "已启动";
+"message.restarted" = "已重启";
 "message.stopped" = "已停止";
 "message.databaseAlreadyRunning" = "已有其他版本运行，请先停止后再启动 ";
 "message.neo4jJavaWhileRunning" = "服务运行中不能更换 Java，请先停止 Neo4j";

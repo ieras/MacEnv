@@ -75,8 +75,8 @@ final class MavenViewModel: ObservableObject, PortListHost {
     }
 
     func installStatic(_ version: StaticVersion) {
-        state.runStreaming(String(format: L("message.installingFor"), "Maven \(version.version)")) { report, attach in
-            try await self.services.catalog("maven").install(version, report: report, onStart: attach)
+        state.runStreaming(String(format: L("message.installingFor"), "Maven \(version.version)")) { report in
+            try await self.services.catalog("maven").install(version, report: report)
             await self.services.maven.clearQuarantine(version)
             self.staticVersions = try await self.services.catalog("maven").fetch(customEndpoint: self.state.catalogURL)
             await self.refresh()
@@ -84,7 +84,7 @@ final class MavenViewModel: ObservableObject, PortListHost {
     }
 
     func uninstallStatic(_ version: StaticVersion) {
-        state.runStreaming(String(format: L("message.uninstallingFor"), "Maven \(version.version)")) { _, _ in
+        state.runStreaming(String(format: L("message.uninstallingFor"), "Maven \(version.version)")) { _ in
             try? self.services.paths.removeLinks(pointingInside: self.services.maven.versionsDirectory.appendingPathComponent("maven-\(version.version)"))
             try self.services.catalog("maven").uninstall(version)
             self.staticVersions = try await self.services.catalog("maven").fetch(customEndpoint: self.state.catalogURL)
@@ -93,8 +93,8 @@ final class MavenViewModel: ObservableObject, PortListHost {
     }
 
     func brewAction(_ action: String, formula: String) {
-        state.runStreaming(taskTitle(action, formula)) { report, attach in
-            try await Brew.run(action, formula: formula, report: report, onStart: attach)
+        state.runStreaming(taskTitle(action, formula)) { report in
+            try await Brew.run(action, formula: formula, report: report)
             await self.refresh()
         }
     }
@@ -113,8 +113,8 @@ final class MavenViewModel: ObservableObject, PortListHost {
         let title = action == "default"
             ? String(format: L("message.sdkmanDefaultSet"), version.identifier)
             : taskTitle(action, version.identifier)
-        state.runStreaming(title) { report, attach in
-            try await self.services.maven.sdkman(action, identifier: version.identifier, report: report, onStart: attach)
+        state.runStreaming(title) { report in
+            try await self.services.maven.sdkman(action, identifier: version.identifier, report: report)
             await self.loadSdkman()
             await self.refresh()
         }

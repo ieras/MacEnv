@@ -62,7 +62,7 @@ enum Command {
         _ = Darwin.kill(getpgid(pid) == pid ? -pid : pid, SIGKILL)
     }
 
-    static func download(_ url: URL, to file: URL, report: @escaping (String) -> Void = { _ in }, onStart: ((Process) -> Void)? = nil) async throws {
+    static func download(_ url: URL, to file: URL, report: @escaping (String) -> Void = { _ in }) async throws {
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         let partial = file.appendingPathExtension("part")
         defer { try? FileManager.default.removeItem(at: partial) }
@@ -80,7 +80,7 @@ enum Command {
         try Task.checkCancellation()
         let expected = Self.contentLength(head?.stdout ?? "")
         let status = try await stream("/usr/bin/curl", ["-fL", "-sS", "--connect-timeout", "15", "--speed-limit", "1", "--speed-time", "30", "-o", partial.path, url.absoluteString],
-                                      onStart: onStart, onOutput: report)
+                                      onOutput: report)
         guard status == 0 else { throw CommandError(message: L("error.downloadFailed") + "（\(status)）") }
         if let expected {
             let actual = (try? FileManager.default.attributesOfItem(atPath: partial.path))?[.size] as? Int64 ?? 0
@@ -156,7 +156,6 @@ enum Command {
     static func stream(_ executable: String,
                        _ arguments: [String],
                        environment: [String: String] = [:],
-                       onStart: ((Process) -> Void)? = nil,
                        onOutput: @escaping (String) -> Void) async throws -> Int32 {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
@@ -181,7 +180,6 @@ enum Command {
                 }
                 do {
                     try process.run()
-                    onStart?(process)
                     if Task.isCancelled { cancel(process) }
                 } catch {
                     pipe.fileHandleForReading.readabilityHandler = nil

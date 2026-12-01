@@ -52,13 +52,12 @@ enum Brew {
     }
 
     static func run(_ operation: String, formula: String,
-                    report: @escaping (String) -> Void = { _ in },
-                    onStart: ((Process) -> Void)? = nil) async throws {
+                    report: @escaping (String) -> Void = { _ in }) async throws {
         guard let executable else { throw CommandError(message: L("error.brewMissing")) }
         let name = operation == "install" || operation == "upgrade" ? core(formula) : formula
         let arguments = operation == "update" ? ["update"] : [operation, name]
         let status = try await Command.stream(executable, arguments, environment: Command.brewEnvironment,
-                                              onStart: onStart, onOutput: report)
+                                              onOutput: report)
         guard status == 0 else { throw CommandError(message: L("error.brewFailed") + "（\(status)）") }
     }
 

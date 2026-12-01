@@ -22,7 +22,6 @@ struct TaskProgress {
     let packageDirectory: String?
     var log = ""
     var running = true
-    var process: Process?
 }
 
 @MainActor
@@ -130,7 +129,7 @@ extension AppState {
     }
 
     func runStreaming(_ title: String, packageDirectory: URL? = nil,
-                      _ work: @escaping (_ report: @escaping (String) -> Void, _ attach: @escaping (Process) -> Void) async throws -> Void) {
+                      _ work: @escaping (_ report: @escaping (String) -> Void) async throws -> Void) {
         guard !busy, task == nil else {
             message = L("message.taskInProgress")
             return
@@ -139,19 +138,15 @@ extension AppState {
         let id = task?.id
         streamingTask = Task {
             do {
-                try await work({
+                try await work {
                     guard self.task?.id == id, !Task.isCancelled else { return }
                     self.appendTaskLog($0)
-                }, {
-                    guard self.task?.id == id else { return }
-                    self.task?.process = $0
-                })
+                }
             } catch {
                 if !error.isCancelled, self.task?.id == id { self.appendTaskLog("\n" + error.localizedDescription + "\n") }
             }
             guard self.task?.id == id else { return }
             self.task?.running = false
-            self.task?.process = nil
             self.streamingTask = nil
             self.pruneQuickStart?()
         }
@@ -298,6 +293,12 @@ final class AppViewModel: ObservableObject {
             let valid = Set(self.launchTargets.map(\.key))
             self.state.quickStartTargets.removeAll { !valid.contains($0) }
         }
+        if !isTesting {
+            Task {
+                await refreshAll()
+                if state.autoStartService { launch(quickStartLaunchTargets.map(\.key)) }
+            }
+        }
     }
 
     var root: URL { services.root }
@@ -330,32 +331,22 @@ final class AppViewModel: ObservableObject {
         if kind == "nginx" { return nginxVM.isRunning }
         if kind == "php" { return phpVM.fpmRunningAny }
         if let dbKind = DatabaseKind(rawValue: kind) { return databaseVM.running(dbKind) }
-        return launchTargets.contains { $0.kind == kind && targetRunning($0.key) }
+        guard let service = entry(kind) else { return false }
+        return service.targets.contains { service.isRunning($0.versionID) }
     }
 
     func toggleKind(_ kind: String) {
-        guard !state.busy else { return }
+        guard !state.busy, let service = entry(kind) else { return }
         if kind == "php" {
             state.run { if self.phpVM.fpmRunningAny { await self.phpVM.stopAll() } else { await self.phpVM.startAll() } }
             return
         }
         if kindRunning(kind) {
-            launch(launchTargets.filter { $0.kind == kind }.map(\.key), stop: true)
-            return
-        }
-        if kind == "nginx" {
-            let version = nginxVM.versions.first { state.quickStartTargets.contains("nginx:" + $0.id) }
-                ?? nginxVM.versions.max { $0.version.compare($1.version, options: .numeric) == .orderedAscending }
-            if let version { nginxVM.selectedID = version.id; launch(["nginx:" + version.id]) }
-        } else if let dbKind = DatabaseKind(rawValue: kind) {
-            let all = databaseVM.versions[dbKind] ?? []
-            let version = all.first { state.quickStartTargets.contains($0.id) }
-                ?? all.max { $0.version.compare($1.version, options: .numeric) == .orderedAscending }
-            if let version { databaseVM.selected[dbKind] = version.id; launch([version.id]) }
-        } else {
-            let target = launchTargets.first { $0.kind == kind && state.quickStartTargets.contains($0.key) }
-                ?? launchTargets.first { $0.kind == kind }
-            if let target { launch([target.key]) }
+            launch(service.targets.map(\.key), stop: true)
+        } else if let target = service.preferredTarget(quickStart: state.quickStartTargets) {
+            if kind == "nginx" { nginxVM.selectedID = target.versionID }
+            if let dbKind = DatabaseKind(rawValue: kind) { databaseVM.selected[dbKind] = target.versionID }
+            launch([target.key])
         }
     }
 

@@ -66,7 +66,7 @@ final class QdrantViewModel: ObservableObject {
         do {
             if operation != "stop" { try await service.start(version) }
             else { try await service.stop() }
-            state.message = "Qdrant " + (operation == "start" ? L("message.started") : L("message.stopped"))
+            state.message = "Qdrant " + serviceActionResult(operation)
             await refresh()
         } catch {
             state.message = error.localizedDescription
@@ -100,8 +100,8 @@ final class QdrantViewModel: ObservableObject {
     func installStatic(_ version: StaticVersion) {
         let target = services.qdrant.versionsDirectory.appendingPathComponent("qdrant-\(version.version)")
         guard !(versions.contains { $0.directory.resolvingSymlinksInPath() == target.resolvingSymlinksInPath() && running($0) }) else { state.message = L("message.stopFirst"); return }
-        state.runStreaming(String(format: L("message.installingFor"), "Qdrant \(version.version)"), packageDirectory: target) { report, attach in
-            try await self.services.catalog("qdrant").install(version, report: report, onStart: attach)
+        state.runStreaming(String(format: L("message.installingFor"), "Qdrant \(version.version)"), packageDirectory: target) { report in
+            try await self.services.catalog("qdrant").install(version, report: report)
             self.staticVersions = try await self.services.catalog("qdrant").fetch(customEndpoint: self.state.catalogURL)
             await self.refresh()
         }
@@ -110,7 +110,7 @@ final class QdrantViewModel: ObservableObject {
     func uninstallStatic(_ version: StaticVersion) {
         let target = services.qdrant.versionsDirectory.appendingPathComponent("qdrant-\(version.version)")
         guard !(versions.contains { $0.directory.resolvingSymlinksInPath() == target.resolvingSymlinksInPath() && running($0) }) else { state.message = L("message.stopFirst"); return }
-        state.runStreaming(String(format: L("message.uninstallingFor"), "Qdrant \(version.version)"), packageDirectory: target) { _, _ in
+        state.runStreaming(String(format: L("message.uninstallingFor"), "Qdrant \(version.version)"), packageDirectory: target) { _ in
             try self.services.catalog("qdrant").uninstall(version)
             self.staticVersions = try await self.services.catalog("qdrant").fetch(customEndpoint: self.state.catalogURL)
             await self.refresh()

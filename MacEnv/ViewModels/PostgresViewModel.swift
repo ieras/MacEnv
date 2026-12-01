@@ -72,7 +72,7 @@ final class PostgresViewModel: ObservableObject, PortListHost {
         do {
             if operation != "stop" { try await service.start(version) }
             else { try await service.stop() }
-            state.message = "PostgreSQL " + (operation == "start" ? L("message.started") : L("message.stopped"))
+            state.message = "PostgreSQL " + serviceActionResult(operation)
             await refresh()
         } catch {
             state.message = error.localizedDescription
@@ -90,9 +90,9 @@ final class PostgresViewModel: ObservableObject, PortListHost {
     }
 
     func brewAction(_ action: String, _ formula: String) {
-        state.runStreaming(taskTitle(action, formula)) { report, attach in
+        state.runStreaming(taskTitle(action, formula)) { report in
             if action == "uninstall" { try await self.services.postgres.stop() }
-            try await Brew.run(action, formula: formula, report: report, onStart: attach)
+            try await Brew.run(action, formula: formula, report: report)
             await self.refresh()
         }
     }

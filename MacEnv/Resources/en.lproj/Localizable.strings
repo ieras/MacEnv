@@ -153,6 +153,7 @@
 "message.stopFirst" = "Stop Nginx first";
 "message.aliasExists" = "Alias already exists";
 "message.started" = "started";
+"message.restarted" = "restarted";
 "message.stopped" = "stopped";
 "message.databaseAlreadyRunning" = "Another version is running, stop it before starting ";
 "message.neo4jJavaWhileRunning" = "Cannot change Java while Neo4j is running, stop it first";

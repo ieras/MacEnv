@@ -55,15 +55,15 @@ final class SwooleViewModel: ObservableObject {
     }
 
     func installStatic(_ version: StaticVersion) {
-        state.runStreaming(String(format: L("message.installingFor"), "Swoole CLI \(version.version)")) { report, attach in
-            try await self.services.swoole.install(version, report: report, onStart: attach)
+        state.runStreaming(String(format: L("message.installingFor"), "Swoole CLI \(version.version)")) { report in
+            try await self.services.swoole.install(version, report: report)
             self.staticVersions = try await self.services.catalog("swoole-cli").fetch(customEndpoint: self.state.catalogURL)
             await self.refresh()
         }
     }
 
     func uninstallStatic(_ version: StaticVersion) {
-        state.runStreaming(String(format: L("message.uninstallingFor"), "Swoole CLI \(version.version)")) { _, _ in
+        state.runStreaming(String(format: L("message.uninstallingFor"), "Swoole CLI \(version.version)")) { _ in
             try self.services.catalog("swoole-cli").uninstall(version)
             self.staticVersions = try await self.services.catalog("swoole-cli").fetch(customEndpoint: self.state.catalogURL)
             await self.refresh()

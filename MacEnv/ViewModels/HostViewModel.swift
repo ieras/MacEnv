@@ -28,12 +28,6 @@ final class HostViewModel: ObservableObject {
     var rootCertificate: URL { service.rootCertificate }
     var templateDirectory: URL { service.templateDirectory }
 
-    var phpVersions: [String] {
-        let url = services.root.appendingPathComponent("server/php-fpm", isDirectory: true)
-        return ((try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? [])
-            .map(\.lastPathComponent).filter { !$0.isEmpty && $0.allSatisfy(\.isNumber) }.sorted()
-    }
-
     func phpLabel(_ num: String) -> String { num.count == 2 ? "\(num.prefix(1)).\(num.suffix(1))" : num }
 
     func refresh() async {

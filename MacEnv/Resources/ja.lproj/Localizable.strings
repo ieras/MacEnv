@@ -153,6 +153,7 @@
 "message.stopFirst" = "先に Nginx を停止してください";
 "message.aliasExists" = "エイリアスが既に存在します";
 "message.started" = "起動しました";
+"message.restarted" = "再起動しました";
 "message.stopped" = "停止しました";
 "message.databaseAlreadyRunning" = "他のバージョンが起動中です。停止してから を起動してください";
 "message.neo4jJavaWhileRunning" = "Neo4j の実行中は Java を変更できません。先に停止してください";

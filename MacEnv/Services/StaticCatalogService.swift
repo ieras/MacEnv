@@ -79,13 +79,13 @@ final class StaticCatalogService {
         return result.data.map { StaticVersion(name: "\(displayName)-\($0.version)", version: $0.version, url: $0.url, downloaded: false, installed: false) }
     }
 
-    func install(_ version: StaticVersion, report: @escaping (String) -> Void = { _ in }, onStart: ((Process) -> Void)? = nil) async throws {
+    func install(_ version: StaticVersion, report: @escaping (String) -> Void = { _ in }) async throws {
         let fm = FileManager.default
         try fm.createDirectory(at: archives, withIntermediateDirectories: true)
         try fm.createDirectory(at: versionsDirectory, withIntermediateDirectories: true)
         let archive = archiveURL(version)
         if !fm.fileExists(atPath: archive.path) {
-            try await Command.download(version.url, to: archive, report: report, onStart: onStart)
+            try await Command.download(version.url, to: archive, report: report)
         }
         let target = versionsDirectory.appendingPathComponent("\(app)-\(version.version)", isDirectory: true)
         let staging = versionsDirectory.appendingPathComponent(".staging-\(UUID().uuidString)", isDirectory: true)
@@ -104,16 +104,16 @@ final class StaticCatalogService {
         }
         let status: Int32
         if version.url.pathExtension == "zip" {
-            status = try await Command.stream("/usr/bin/unzip", ["-q", archive.path, "-d", staging.path], onStart: onStart, onOutput: report)
+            status = try await Command.stream("/usr/bin/unzip", ["-q", archive.path, "-d", staging.path], onOutput: report)
         } else {
             let gzip = ["gz", "tgz"].contains(version.url.pathExtension)
-            status = try await Command.stream("/usr/bin/tar", [gzip ? "-xzf" : "-xJf", archive.path, "-C", staging.path], onStart: onStart, onOutput: report)
+            status = try await Command.stream("/usr/bin/tar", [gzip ? "-xzf" : "-xJf", archive.path, "-C", staging.path], onOutput: report)
         }
         guard status == 0 else {
             try fm.removeItem(at: archive)
             throw CommandError(message: L("error.unpackFailed") + "（\(status)）")
         }
-        guard let binary = fm.enumerator(at: staging, includingPropertiesForKeys: nil)?.compactMap({ $0 as? URL }).first(where: {
+        guard let binary = fm.enumerator(at: staging, includingPropertiesForKeys: [.isDirectoryKey])?.lazy.compactMap({ $0 as? URL }).first(where: {
             binaryNames.contains($0.lastPathComponent) && fm.isExecutableFile(atPath: $0.path)
                 && ((try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false) == false
         }) else {

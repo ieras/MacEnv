@@ -89,8 +89,8 @@ final class PythonViewModel: ObservableObject, PortListHost {
     }
 
     func installStatic(_ version: StaticVersion) {
-        state.runStreaming(String(format: L("message.installingFor"), "Python \(version.version)")) { report, attach in
-            try await self.services.catalog("python").install(version, report: report, onStart: attach)
+        state.runStreaming(String(format: L("message.installingFor"), "Python \(version.version)")) { report in
+            try await self.services.catalog("python").install(version, report: report)
             await self.services.python.clearQuarantine(version)
             self.staticVersions = try await self.services.catalog("python").fetch(customEndpoint: self.state.catalogURL)
             await self.refresh()
@@ -98,7 +98,7 @@ final class PythonViewModel: ObservableObject, PortListHost {
     }
 
     func uninstallStatic(_ version: StaticVersion) {
-        state.runStreaming(String(format: L("message.uninstallingFor"), "Python \(version.version)")) { _, _ in
+        state.runStreaming(String(format: L("message.uninstallingFor"), "Python \(version.version)")) { _ in
             let directory = self.services.python.versionsDirectory.appendingPathComponent("python-\(version.version)")
             for shim in self.services.python.shims(pointingInside: directory) {
                 try? self.services.paths.removeLinks(pointingInside: shim)
@@ -111,8 +111,8 @@ final class PythonViewModel: ObservableObject, PortListHost {
     }
 
     func brewAction(_ action: String, formula: String) {
-        state.runStreaming(taskTitle(action, formula)) { report, attach in
-            try await Brew.run(action, formula: formula, report: report, onStart: attach)
+        state.runStreaming(taskTitle(action, formula)) { report in
+            try await Brew.run(action, formula: formula, report: report)
             await self.refresh()
         }
     }

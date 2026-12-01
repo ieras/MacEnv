@@ -276,6 +276,7 @@ struct PhpVersion: Identifiable, Hashable {
     var fpmOverride: URL? = nil
 
     var id: String { "\(source):\(executable.path)" }
+    var fpmSlot: String { majorMinor.replacingOccurrences(of: ".", with: "") }
     var fpm: URL { fpmOverride ?? directory.appendingPathComponent("sbin/php-fpm") }
     var majorMinor: String { version.split(separator: ".").prefix(2).joined(separator: ".") }
 }
@@ -469,6 +470,14 @@ func firstCapture(_ pattern: String, in text: String) -> String? {
           match.numberOfRanges > 1,
           let range = Range(match.range(at: 1), in: text) else { return nil }
     return String(text[range])
+}
+
+func serviceActionResult(_ action: String) -> String {
+    switch action {
+    case "stop": return L("message.stopped")
+    case "restart": return L("message.restarted")
+    default: return L("message.started")
+    }
 }
 
 func taskTitle(_ action: String, _ formula: String) -> String {

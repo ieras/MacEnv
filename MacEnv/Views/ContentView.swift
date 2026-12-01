@@ -158,11 +158,6 @@ struct ContentView: View {
         .animation(.easeOut(duration: 0.18), value: toastVisible)
         .animation(.easeOut(duration: 0.18), value: app.state.task != nil)
         .onChange(of: app.state.messageToken) { _ in presentToast() }
-        .task {
-            guard !isTesting else { return }
-            await app.refreshAll()
-            if app.state.autoStartService { app.launch(quickStartKeys) }
-        }
     }
 
     private var sidebar: some View {
@@ -283,54 +278,17 @@ struct ContentView: View {
         case "node": Text(String(app.nodeVM.versions.count)).foregroundStyle(badge)
         case "rust": Text(String(app.rustVM.versions.count)).foregroundStyle(badge)
         case "erlang": Text(String(erlangVM.versions.count)).foregroundStyle(badge)
-        case "nginx":
-            Toggle("", isOn: Binding(get: { nginxVM.isRunning }, set: { _ in
-                if nginxVM.isRunning {
-                    app.launch(app.launchTargets.filter { $0.kind == "nginx" }.map(\.key), stop: true)
-                } else {
-                    let version = nginxVM.versions.first { app.state.quickStartTargets.contains("nginx:" + $0.id) }
-                        ?? nginxVM.versions.max { $0.version.compare($1.version, options: .numeric) == .orderedAscending }
-                    if let version { nginxVM.selectedID = version.id; app.launch(["nginx:" + version.id]) }
-                }
-            }))
-            .labelsHidden().toggleStyle(ServiceSwitch())
-            .disabled(busy || nginxVM.versions.isEmpty)
-            .help(L("sidebar.nginxToggleHint"))
-        case "php":
-            Toggle("", isOn: Binding(get: { phpVM.fpmRunningAny }, set: { _ in
-                Task { if phpVM.fpmRunningAny { await phpVM.stopAll() } else { await phpVM.startAll() } }
-            }))
-            .labelsHidden().toggleStyle(ServiceSwitch())
-            .disabled(busy || phpVM.versions.isEmpty)
-            .help(L("sidebar.phpToggleHint"))
-        case "redis", "consul", "etcd", "postgresql", "clickhouse", "qdrant", "neo4j", "rabbitmq", "minio", "rustfs", "kafka":
-            if let entry = app.entry(id) {
-                Toggle("", isOn: Binding(
-                    get: { entry.targets.contains { app.targetRunning($0.key) } },
-                    set: { _ in
-                        let keys = entry.targets.map(\.key)
-                        if keys.contains(where: { app.targetRunning($0) }) { app.launch(keys, stop: true) }
-                        else if let target = entry.preferredTarget(quickStart: app.state.quickStartTargets) { app.launch([target.key]) }
-                    }))
-                .labelsHidden().toggleStyle(ServiceSwitch())
-                .disabled(busy || entry.targets.isEmpty)
-                .help(L("sidebar.databaseToggleHint") + moduleName(id) + L("sidebar.version"))
-            }
         default:
-            if let kind = DatabaseKind(rawValue: id) {
-                Toggle("", isOn: Binding(get: { databaseVM.running(kind) }, set: { _ in
-                    if databaseVM.running(kind) {
-                        app.launch(app.launchTargets.filter { $0.kind == kind.rawValue }.map(\.key), stop: true)
-                    } else {
-                        let all = databaseVM.versions[kind] ?? []
-                        let version = all.first { app.state.quickStartTargets.contains($0.id) }
-                            ?? all.max { $0.version.compare($1.version, options: .numeric) == .orderedAscending }
-                        if let version { databaseVM.selected[kind] = version.id; app.launch([version.id]) }
-                    }
-                }))
-                .labelsHidden().toggleStyle(ServiceSwitch())
-                .disabled(busy || databaseVM.selectedVersion(kind) == nil)
-                .help(L("sidebar.databaseToggleHint") + kind.title + L("sidebar.version"))
+            if let entry = app.entry(id) {
+                let hint = switch id {
+                case "nginx": L("sidebar.nginxToggleHint")
+                case "php": L("sidebar.phpToggleHint")
+                default: L("sidebar.databaseToggleHint") + moduleName(id) + L("sidebar.version")
+                }
+                Toggle("", isOn: Binding(get: { app.kindRunning(id) }, set: { _ in app.toggleKind(id) }))
+                    .labelsHidden().toggleStyle(ServiceSwitch())
+                    .disabled(busy || entry.targets.isEmpty)
+                    .help(hint)
             }
         }
     }

@@ -77,27 +77,13 @@ struct TrayMenuView: View {
     }
 
     private func kindRow(_ kind: String) -> some View {
-        let targets = app.launchTargets.filter { $0.kind == kind }
-        let title: String
-        if kind == "php" {
-            title = moduleName(kind)
-        } else if kind == "nginx" {
-            let version = nginxVM.versions.first { app.state.quickStartTargets.contains("nginx:" + $0.id) }
-                ?? nginxVM.versions.max { $0.version.compare($1.version, options: .numeric) == .orderedAscending }
-            title = version.map { moduleName(kind) + " " + $0.version } ?? moduleName(kind)
-        } else if let dbKind = DatabaseKind(rawValue: kind) {
-            let all = databaseVM.versions[dbKind] ?? []
-            let version = all.first { app.state.quickStartTargets.contains($0.id) }
-                ?? all.max { $0.version.compare($1.version, options: .numeric) == .orderedAscending }
-            title = version.map { dbKind.title + " " + $0.version } ?? moduleName(kind)
-        } else {
-            let chosen = targets.first { app.state.quickStartTargets.contains($0.key) } ?? targets.first
-            title = chosen?.title ?? moduleName(kind)
-        }
+        let service = app.entry(kind)
+        let target = service?.preferredTarget(quickStart: app.state.quickStartTargets)
+        let title = kind == "php" ? moduleName(kind) : target?.title ?? moduleName(kind)
         return toggleRow(title: title, kind: kind, isOn: app.kindRunning(kind)) {
             app.toggleKind(kind)
         }
-        .disabled(busy || targets.isEmpty)
+        .disabled(busy || target == nil)
     }
 
     private func toggleRow(title: String, kind: String, isOn: Bool, action: @escaping () -> Void) -> some View {

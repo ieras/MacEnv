@@ -91,8 +91,8 @@ final class RustViewModel: ObservableObject, PortListHost {
     }
 
     func installStatic(_ version: StaticVersion) {
-        state.runStreaming(String(format: L("message.installingFor"), "Rust \(version.version)")) { report, attach in
-            try await self.services.rust.install(version, report: report, onStart: attach)
+        state.runStreaming(String(format: L("message.installingFor"), "Rust \(version.version)")) { report in
+            try await self.services.rust.install(version, report: report)
             await self.services.rust.clearQuarantine(version)
             self.staticVersions = try await self.services.catalog("rust").fetch(customEndpoint: self.state.catalogURL)
             await self.refresh()
@@ -100,7 +100,7 @@ final class RustViewModel: ObservableObject, PortListHost {
     }
 
     func uninstallStatic(_ version: StaticVersion) {
-        state.runStreaming(String(format: L("message.uninstallingFor"), "Rust \(version.version)")) { _, _ in
+        state.runStreaming(String(format: L("message.uninstallingFor"), "Rust \(version.version)")) { _ in
             try self.services.rust.uninstall(version)
             self.staticVersions = try await self.services.catalog("rust").fetch(customEndpoint: self.state.catalogURL)
             await self.refresh()
@@ -108,8 +108,8 @@ final class RustViewModel: ObservableObject, PortListHost {
     }
 
     func brewAction(_ action: String, formula: String) {
-        state.runStreaming(taskTitle(action, formula)) { report, attach in
-            try await Brew.run(action, formula: formula, report: report, onStart: attach)
+        state.runStreaming(taskTitle(action, formula)) { report in
+            try await Brew.run(action, formula: formula, report: report)
             await self.refresh()
         }
     }
@@ -140,8 +140,8 @@ final class RustViewModel: ObservableObject, PortListHost {
             title = String(format: L("message.uninstallingFor"), "rustup \(version)")
             arguments = ["toolchain", "uninstall", version]
         }
-        state.runStreaming(title) { report, attach in
-            try await self.services.rust.rustup(arguments, onStart: attach, onOutput: report)
+        state.runStreaming(title) { report in
+            try await self.services.rust.rustup(arguments, onOutput: report)
             await self.refresh()
         }
     }
@@ -150,16 +150,16 @@ final class RustViewModel: ObservableObject, PortListHost {
 
     func rustupSelfAction(_ action: String) {
         if action == "uninstall" {
-            state.runStreaming(String(format: L("tools.uninstallManager"), "rustup")) { report, attach in
+            state.runStreaming(String(format: L("tools.uninstallManager"), "rustup")) { report in
                 try? self.services.paths.removeLinks(pointingInside: await self.services.rust.rustupHome())
-                try await self.services.rust.uninstallManager(onStart: attach, onOutput: report)
+                try await self.services.rust.uninstallManager(onOutput: report)
                 await self.checkRustup()
                 await self.refresh()
             }
         } else {
             let title = String(format: L(action == "install" ? "rust.installingManager" : "rust.updatingManager"), "rustup")
-            state.runStreaming(title) { report, attach in
-                try await self.services.rust.installManager(onStart: attach, onOutput: report)
+            state.runStreaming(title) { report in
+                try await self.services.rust.installManager(onOutput: report)
                 await self.checkRustup()
                 await self.refresh()
             }

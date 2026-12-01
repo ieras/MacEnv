@@ -61,8 +61,8 @@ final class GoViewModel: ObservableObject, PortListHost {
     var portApp: String { "golang" }
 
     func brewAction(_ action: String, formula: String) {
-        state.runStreaming(taskTitle(action, formula)) { report, attach in
-            try await Brew.run(action, formula: formula, report: report, onStart: attach)
+        state.runStreaming(taskTitle(action, formula)) { report in
+            try await Brew.run(action, formula: formula, report: report)
             await self.refresh()
         }
     }
@@ -89,8 +89,8 @@ final class GoViewModel: ObservableObject, PortListHost {
     }
 
     func installStatic(_ version: StaticVersion) {
-        state.runStreaming(String(format: L("message.installingFor"), "Go \(version.version)")) { report, attach in
-            try await self.services.catalog("golang").install(version, report: report, onStart: attach)
+        state.runStreaming(String(format: L("message.installingFor"), "Go \(version.version)")) { report in
+            try await self.services.catalog("golang").install(version, report: report)
             try await self.services.go.clearQuarantine(version)
             self.staticVersions = try await self.services.catalog("golang").fetch(customEndpoint: self.state.catalogURL)
             await self.refresh()
@@ -98,7 +98,7 @@ final class GoViewModel: ObservableObject, PortListHost {
     }
 
     func uninstallStatic(_ version: StaticVersion) {
-        state.runStreaming(String(format: L("message.uninstallingFor"), "Go \(version.version)")) { _, _ in
+        state.runStreaming(String(format: L("message.uninstallingFor"), "Go \(version.version)")) { _ in
             try self.services.catalog("golang").uninstall(version)
             self.staticVersions = try await self.services.catalog("golang").fetch(customEndpoint: self.state.catalogURL)
             await self.refresh()
@@ -126,8 +126,8 @@ final class GoViewModel: ObservableObject, PortListHost {
     }
 
     func installGvm() {
-        state.runStreaming(L("gvm.install")) { report, attach in
-            try await self.services.go.installGvm(onStart: attach, onOutput: report)
+        state.runStreaming(L("gvm.install")) { report in
+            try await self.services.go.installGvm(onOutput: report)
             self.gvmInstalled = self.services.go.gvmInstalled
             await self.loadGvmVersions()
             await self.refresh()
@@ -138,7 +138,7 @@ final class GoViewModel: ObservableObject, PortListHost {
         state.run {
             try self.services.paths.removeLinks(pointingInside: self.services.go.gvmRoot)
             try self.services.go.uninstallGvm()
-            _ = try self.services.paths.removeLines(containing: "gvm", from: self.services.go.profileFiles)
+            try await self.services.paths.removeProfileSetup("gvm", from: self.services.go.profileFiles)
             self.gvmInstalled = self.services.go.gvmInstalled
             self.gvmVersions = []
             self.gvmSearch = ""
@@ -153,8 +153,8 @@ final class GoViewModel: ObservableObject, PortListHost {
             : action == .uninstall
                 ? String(format: L("message.uninstallingFor"), "Go \(version.version)")
                 : String(format: L("message.gvmDefaultSet"), version.version)
-        state.runStreaming(title) { report, attach in
-            try await self.services.go.gvm(action, version: version, onStart: attach, onOutput: report)
+        state.runStreaming(title) { report in
+            try await self.services.go.gvm(action, version: version, onOutput: report)
             await self.loadGvmVersions()
             await self.refresh()
         }

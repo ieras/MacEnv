@@ -56,15 +56,15 @@ final class ComposerViewModel: ObservableObject {
     }
 
     func installStatic(_ version: StaticVersion) {
-        state.runStreaming(String(format: L("message.installingFor"), "Composer \(version.version)")) { report, attach in
-            try await self.services.composer.install(version, report: report, onStart: attach)
+        state.runStreaming(String(format: L("message.installingFor"), "Composer \(version.version)")) { report in
+            try await self.services.composer.install(version, report: report)
             self.staticVersions = try await self.services.catalog("composer").fetch(customEndpoint: self.state.catalogURL)
             await self.refresh()
         }
     }
 
     func uninstallStatic(_ version: StaticVersion) {
-        state.runStreaming(String(format: L("message.uninstallingFor"), "Composer \(version.version)")) { _, _ in
+        state.runStreaming(String(format: L("message.uninstallingFor"), "Composer \(version.version)")) { _ in
             try self.services.composer.uninstall(version)
             self.staticVersions = try await self.services.catalog("composer").fetch(customEndpoint: self.state.catalogURL)
             await self.refresh()
@@ -72,8 +72,8 @@ final class ComposerViewModel: ObservableObject {
     }
 
     func brewAction(_ action: String, formula: String) {
-        state.runStreaming(taskTitle(action, formula)) { report, attach in
-            try await Brew.run(action, formula: formula, report: report, onStart: attach)
+        state.runStreaming(taskTitle(action, formula)) { report in
+            try await Brew.run(action, formula: formula, report: report)
             await self.refresh()
         }
     }

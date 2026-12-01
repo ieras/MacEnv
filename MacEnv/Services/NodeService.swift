@@ -188,11 +188,11 @@ final class NodeService {
         firstCapture("default\\s*->\\s*v?([0-9][^\\s]*)", in: text)
     }
 
-    func nvm(_ action: String, version: String, onStart: @escaping (Process) -> Void, onOutput: @escaping (String) -> Void) async throws {
+    func nvm(_ action: String, version: String, onOutput: @escaping (String) -> Void) async throws {
         let root = await nvmRoot()
         let status = try await Command.stream("/bin/zsh", ["-c",
             "export NVM_DIR=\"\(root.path)\"; . \"\(root.path)/nvm.sh\"; nvm \(action) \(version)"],
-            onStart: onStart, onOutput: onOutput)
+            onOutput: onOutput)
         guard status == 0 else { throw CommandError(message: L("error.nvmFailed") + "（\(status)）") }
     }
 
@@ -227,9 +227,9 @@ final class NodeService {
         return value.isEmpty ? nil : value
     }
 
-    func fnm(_ action: String, version: String, onStart: @escaping (Process) -> Void, onOutput: @escaping (String) -> Void) async throws {
+    func fnm(_ action: String, version: String, onOutput: @escaping (String) -> Void) async throws {
         let status = try await Command.stream("/bin/zsh", ["-lc", "fnm \(action) \(version)"],
-            onStart: onStart, onOutput: onOutput)
+            onOutput: onOutput)
         guard status == 0 else { throw CommandError(message: L("error.fnmFailed") + "（\(status)）") }
     }
 
@@ -251,10 +251,10 @@ final class NodeService {
         return [".zshrc", ".zprofile", ".bashrc", ".bash_profile", ".profile"].map { home.appendingPathComponent($0) }
     }
 
-    func installManager(_ manager: String, onStart: @escaping (Process) -> Void, onOutput: @escaping (String) -> Void) async throws {
+    func installManager(_ manager: String, onOutput: @escaping (String) -> Void) async throws {
         let url = manager == "nvm" ? Self.nvmInstaller : Self.fnmInstaller
         let status = try await Command.stream("/bin/zsh", ["-lc", "curl -o- \(url) | bash"],
-                                             onStart: onStart, onOutput: onOutput)
+                                             onOutput: onOutput)
         guard status == 0 else {
             throw CommandError(message: L(manager == "nvm" ? "error.nvmFailed" : "error.fnmFailed") + "（\(status)）")
         }

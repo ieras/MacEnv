@@ -4,7 +4,8 @@ import Foundation
 final class PathService {
     let root: URL
     private(set) var allPath: [String] = []
-    private var pathSources: [String: String] = [:]
+    private let home: URL
+    private var shellPaths: [(directory: String, source: String?)] = []
     private var loaded = false
 
     var envDirectory: URL { root.appendingPathComponent("env", isDirectory: true) }
@@ -18,7 +19,6 @@ final class PathService {
     private var shellName: String { (shell as NSString).lastPathComponent }
 
     private var shellFile: URL {
-        let home = FileManager.default.homeDirectoryForCurrentUser
         switch shellName {
         case "fish": return home.appendingPathComponent(".config/fish/config.fish")
         case "bash": return home.appendingPathComponent(".bash_profile")
@@ -28,7 +28,6 @@ final class PathService {
     }
 
     private var sourceFiles: [URL] {
-        let home = FileManager.default.homeDirectoryForCurrentUser
         var files: [URL]
         switch shellName {
         case "fish": files = [home.appendingPathComponent(".config/fish/config.fish")]
@@ -47,18 +46,23 @@ final class PathService {
         return files
     }
 
-    init(root: URL) { self.root = root }
+    init(root: URL, home: URL = FileManager.default.homeDirectoryForCurrentUser) {
+        self.root = root
+        self.home = home
+    }
 
     func refresh(force: Bool = false) async throws {
         guard force || !loaded else { return }
         let marker = "__MACENV_PATH__"
-        let value = shellName == "fish" ? "string join : $PATH" : "\"$PATH\""
+        let value = shellName == "fish" ? "(string join : $PATH)" : "\"$PATH\""
         let output = try await Command.run(shell, ["-ilc", "printf '\(marker)%s\(marker)' \(value)"])
         guard output.status == 0 else { throw CommandError(message: output.text) }
         let parts = output.stdout.components(separatedBy: marker)
         allPath = parts.count >= 3 ? parts[1].split(separator: ":").map(String.init) : []
-        pathSources = allPath.reduce(into: [:]) { result, path in
-            if let source = sourceLocation(for: path) { result[path] = source }
+        let sources = Self.pathSources(in: sourceFiles)
+        shellPaths = allPath.map { path in
+            let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+            return (resolved, sources[path] ?? sources[resolved])
         }
         loaded = true
     }
@@ -67,47 +71,91 @@ final class PathService {
         let paths = [directory.path, directory.appendingPathComponent("bin").path, directory.appendingPathComponent("sbin").path]
         if let destination = try? FileManager.default.destinationOfSymbolicLink(atPath: envDirectory.appendingPathComponent(kind).path), destination == directory.path { return .app }
         let resolved = paths.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path }
-        if let path = allPath.first(where: { resolved.contains(URL(fileURLWithPath: $0).resolvingSymlinksInPath().path) }) {
-            return PathMembership(state: .shell, source: pathSources[path])
+        if let path = shellPaths.first(where: { resolved.contains($0.directory) }) {
+            return PathMembership(state: .shell, source: path.source)
         }
         return .none
     }
 
-    private func sourceLocation(for path: String) -> String? {
-        let candidates = [path, URL(fileURLWithPath: path).resolvingSymlinksInPath().path]
-        for file in sourceFiles {
+    static func pathSources(in files: [URL]) -> [String: String] {
+        var sources: [String: String] = [:]
+        for file in files {
             guard let content = try? String(contentsOf: file, encoding: .utf8) else { continue }
-            for (index, line) in content.components(separatedBy: .newlines).enumerated()
-                where !line.trimmingCharacters(in: .whitespaces).hasPrefix("#") && candidates.contains(where: { line.contains($0) }) {
-                return "\(tilde(file.path)):\(index + 1)"
+            let pathList = file.lastPathComponent == "paths" || file.deletingLastPathComponent().lastPathComponent == "paths.d"
+            for (index, raw) in content.components(separatedBy: "\n").enumerated() {
+                let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                let paths: [String]
+                if pathList {
+                    paths = [line]
+                } else if let match = line.wholeMatch(of: #/(?:export[ \t]+)?PATH=((?:[^\s"'\\`;&|<>()#]|"[^"'\\`(;)]*"|'[^'"]*')+)(?:[ \t]+#.*)?/#) {
+                    paths = match.1.replacing(#/["']/#, with: "").components(separatedBy: ":")
+                } else if let match = line.wholeMatch(of: #/(?:fish_add_path|set -gx PATH)[ \t]+([\w/.~$:+@% -]+)/#) {
+                    paths = match.1.split(whereSeparator: \.isWhitespace).map(String.init)
+                } else {
+                    continue
+                }
+                for path in paths where path.hasPrefix("/") && !path.contains("$") && sources[path] == nil {
+                    sources[path] = "\(tilde(file.path)):\(index + 1)"
+                }
             }
         }
-        return nil
+        return sources
     }
 
     func removeLinks(pointingInside directory: URL) throws {
         let fm = FileManager.default
-        let prefix = directory.resolvingSymlinksInPath().path + "/"
+        let root = directory.resolvingSymlinksInPath().path
         let links = (try? fm.contentsOfDirectory(at: envDirectory, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []
-        for link in links where link.resolvingSymlinksInPath().path.hasPrefix(prefix) {
-            try? fm.removeItem(at: link)
+        for link in links {
+            guard let target = try? fm.destinationOfSymbolicLink(atPath: link.path) else { continue }
+            let path = URL(fileURLWithPath: target, relativeTo: envDirectory).standardizedFileURL.resolvingSymlinksInPath().path
+            if path == root || path.hasPrefix(root + "/") {
+                try fm.removeItem(at: link)
+            }
         }
         try rewriteShellPath()
     }
 
-    func removeLines(containing needle: String, from files: [URL]) throws -> Int {
-        var changed = 0
+    func removeProfileSetup(_ tool: String, from files: [URL]) async throws {
+        let lines: Set<String>
+        switch tool {
+        case "macports":
+            lines = [#"export PATH="/opt/local/bin:/opt/local/sbin:$PATH""#, "export PATH=/opt/local/bin:/opt/local/sbin:$PATH"]
+        case "gvm":
+            lines = [#"[[ -s "$HOME/.gvm/scripts/gvm" ]] && source "$HOME/.gvm/scripts/gvm""#,
+                     #"source "$HOME/.gvm/scripts/gvm""#, "source ~/.gvm/scripts/gvm"]
+        case "sdkman":
+            lines = [#"export SDKMAN_DIR="$HOME/.sdkman""#, #"[[ -s "$SDKMAN_DIR/bin/sdkman-init.sh" ]] && source "$SDKMAN_DIR/bin/sdkman-init.sh""#]
+        case "nvm":
+            lines = [#"export NVM_DIR="$HOME/.nvm""#, #"[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh""#,
+                     #"[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"  # This loads nvm"#,
+                     #"[ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion"#]
+        case "fnm":
+            lines = [#"eval "$(fnm env)""#, #"eval "$(fnm env --use-on-cd)""#,
+                     #"eval "$(fnm env --use-on-cd --shell zsh)""#, #"eval "$(fnm env --use-on-cd --shell bash)""#]
+        default: return
+        }
         for file in files where FileManager.default.fileExists(atPath: file.path) {
             let original = try String(contentsOf: file, encoding: .utf8)
-            let next = original.split(separator: "\n", omittingEmptySubsequences: false)
-                .filter { !String($0).localizedCaseInsensitiveContains(needle) }
-                .joined(separator: "\n")
+            let profile = original.components(separatedBy: "\n")
+            var next = ""
+            let shell = file.lastPathComponent.hasPrefix(".z") ? "/bin/zsh" : "/bin/bash"
+            // 用 shell 的只读语法检查识别顶层语句。
+            let check = #"{ echo 'if :; then :'; /usr/bin/head -n "$1" "$2"; echo fi; } | "$3" -nf"#
+            for (index, line) in profile.enumerated() {
+                if lines.contains(line) {
+                    if index == 0 { continue }
+                    let prefix = try await Command.run("/bin/sh", ["-c", check, "macenv", String(index), file.path, shell])
+                    if prefix.status == 0 { continue }
+                }
+                next += line
+                if index + 1 < profile.count { next += "\n" }
+            }
             guard next != original else { continue }
+            guard try String(contentsOf: file, encoding: .utf8) == original else { continue }
             try backup(original, name: file.lastPathComponent)
             try next.write(toFile: file.path, atomically: false, encoding: .utf8)
-            changed += 1
         }
-        return changed
     }
 
     func toggle(kind: String, directory: URL) throws {
@@ -179,13 +227,9 @@ final class PathService {
         try fm.createDirectory(at: envDirectory, withIntermediateDirectories: true)
         try fm.createDirectory(at: aliasDirectory, withIntermediateDirectories: true)
         try fm.createDirectory(at: shellFile.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let begin = "# >>> MacEnv PATH >>>"
-        let end = "# <<< MacEnv PATH <<<"
         let original = fm.fileExists(atPath: shellFile.path) ? try String(contentsOf: shellFile, encoding: .utf8) : ""
-        var content = original
-        if let start = content.range(of: begin), let finish = content.range(of: end, range: start.lowerBound..<content.endIndex) {
-            content.removeSubrange(start.lowerBound..<finish.upperBound)
-        }
+        var content = original.replacingOccurrences(of: #"(?ms)^# >>> MacEnv PATH >>>\n.*?^# <<< MacEnv PATH <<<(?:\n|\z)"#,
+                                                   with: "", options: .regularExpression)
         let block = Self.shellBlock(paths: managedPaths(),
                                     exports: managedExports().map { ($0.0, $0.1.path) },
                                     fish: shellName == "fish")

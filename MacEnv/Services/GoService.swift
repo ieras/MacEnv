@@ -162,10 +162,10 @@ final class GoService {
         try FileManager.default.removeItem(at: gvmRoot)
     }
 
-    func installGvm(onStart: @escaping (Process) -> Void, onOutput: @escaping (String) -> Void) async throws {
-        try await run("bash < <(curl -sSL \(Self.gvmInstaller))", onStart: onStart, onOutput: onOutput)
+    func installGvm(onOutput: @escaping (String) -> Void) async throws {
+        try await run("bash < <(curl -sSL \(Self.gvmInstaller))", onOutput: onOutput)
     }
-    func gvm(_ action: GvmAction, version: GvmVersion, onStart: @escaping (Process) -> Void, onOutput: @escaping (String) -> Void) async throws {
+    func gvm(_ action: GvmAction, version: GvmVersion, onOutput: @escaping (String) -> Void) async throws {
         var script = ""
         switch action {
         case .install: script = "gvm install \(version.name) -B"
@@ -174,11 +174,11 @@ final class GoService {
             if version.isDefault { script += #" && rm -f "$GVM_ROOT/environments/default""# }
         case .useDefault: script = "gvm use \(version.name) --default"
         }
-        try await run("source \(singleQuoted(gvmInitScript.path)) && \(Self.gvmSanitize) && \(script)", onStart: onStart, onOutput: onOutput)
+        try await run("source \(singleQuoted(gvmInitScript.path)) && \(Self.gvmSanitize) && \(script)", onOutput: onOutput)
     }
 
-    private func run(_ command: String, onStart: @escaping (Process) -> Void, onOutput: @escaping (String) -> Void) async throws {
-        let status = try await Command.stream("/bin/zsh", ["-c", command], onStart: onStart, onOutput: onOutput)
+    private func run(_ command: String, onOutput: @escaping (String) -> Void) async throws {
+        let status = try await Command.stream("/bin/zsh", ["-c", command], onOutput: onOutput)
         guard status == 0 else { throw CommandError(message: L("error.gvmFailed") + "（\(status)）") }
     }
 

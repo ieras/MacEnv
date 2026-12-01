@@ -90,7 +90,7 @@ final class Neo4jViewModel: ObservableObject {
         do {
             if operation != "stop" { try await service.start(version) }
             else { try await service.stop() }
-            state.message = "Neo4j " + (operation == "start" ? L("message.started") : L("message.stopped"))
+            state.message = "Neo4j " + serviceActionResult(operation)
             await refresh()
         } catch {
             state.message = error.localizedDescription
@@ -124,8 +124,8 @@ final class Neo4jViewModel: ObservableObject {
     func installStatic(_ version: StaticVersion) {
         let target = services.neo4j.versionsDirectory.appendingPathComponent("neo4j-\(version.version)")
         guard !(versions.contains { $0.directory.resolvingSymlinksInPath() == target.resolvingSymlinksInPath() && running($0) }) else { state.message = L("message.stopFirst"); return }
-        state.runStreaming(String(format: L("message.installingFor"), "Neo4j \(version.version)"), packageDirectory: target) { report, attach in
-            try await self.services.catalog("neo4j").install(version, report: report, onStart: attach)
+        state.runStreaming(String(format: L("message.installingFor"), "Neo4j \(version.version)"), packageDirectory: target) { report in
+            try await self.services.catalog("neo4j").install(version, report: report)
             self.staticVersions = try await self.services.catalog("neo4j").fetch(customEndpoint: self.state.catalogURL)
             await self.refresh()
         }
@@ -134,7 +134,7 @@ final class Neo4jViewModel: ObservableObject {
     func uninstallStatic(_ version: StaticVersion) {
         let target = services.neo4j.versionsDirectory.appendingPathComponent("neo4j-\(version.version)")
         guard !(versions.contains { $0.directory.resolvingSymlinksInPath() == target.resolvingSymlinksInPath() && running($0) }) else { state.message = L("message.stopFirst"); return }
-        state.runStreaming(String(format: L("message.uninstallingFor"), "Neo4j \(version.version)"), packageDirectory: target) { _, _ in
+        state.runStreaming(String(format: L("message.uninstallingFor"), "Neo4j \(version.version)"), packageDirectory: target) { _ in
             try self.services.catalog("neo4j").uninstall(version)
             self.staticVersions = try await self.services.catalog("neo4j").fetch(customEndpoint: self.state.catalogURL)
             await self.refresh()

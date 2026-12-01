@@ -81,6 +81,7 @@
 		100000000000000000000057 /* GoService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000057 /* GoService.swift */; };
 		100000000000000000000058 /* GoViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000058 /* GoViewModel.swift */; };
 		100000000000000000000059 /* GoViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000059 /* GoViews.swift */; };
+		100000000000000000000060 /* GoServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000060 /* GoServiceTests.swift */; };
 		1000000000000000000000D0 /* PythonServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000D0 /* PythonServiceTests.swift */; };
 		100000000000000000000111 /* StaticCatalogInstallTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000111 /* StaticCatalogInstallTests.swift */; };
 		100000000000000000000090 /* MavenService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000090 /* MavenService.swift */; };
@@ -213,6 +214,7 @@
 		200000000000000000000057 /* GoService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoService.swift; sourceTree = "<group>"; };
 		200000000000000000000058 /* GoViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoViewModel.swift; sourceTree = "<group>"; };
 		200000000000000000000059 /* GoViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoViews.swift; sourceTree = "<group>"; };
+		200000000000000000000060 /* GoServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoServiceTests.swift; sourceTree = "<group>"; };
 		2000000000000000000000D0 /* PythonServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PythonServiceTests.swift; sourceTree = "<group>"; };
 		200000000000000000000111 /* StaticCatalogInstallTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaticCatalogInstallTests.swift; sourceTree = "<group>"; };
 		200000000000000000000090 /* MavenService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MavenService.swift; sourceTree = "<group>"; };

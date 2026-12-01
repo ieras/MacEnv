@@ -67,7 +67,7 @@ final class ConsulViewModel: ObservableObject {
         do {
             if operation != "stop" { try await service.start(version) }
             else { try await service.stop() }
-            state.message = "Consul " + (operation == "start" ? L("message.started") : L("message.stopped"))
+            state.message = "Consul " + serviceActionResult(operation)
             await refresh()
         } catch {
             state.message = error.localizedDescription
@@ -105,8 +105,8 @@ final class ConsulViewModel: ObservableObject {
     func installStatic(_ version: StaticVersion) {
         let target = services.consul.versionsDirectory.appendingPathComponent("consul-\(version.version)")
         guard !(versions.contains { $0.directory.resolvingSymlinksInPath() == target.resolvingSymlinksInPath() && running($0) }) else { state.message = L("message.stopFirst"); return }
-        state.runStreaming(String(format: L("message.installingFor"), "Consul \(version.version)"), packageDirectory: target) { report, attach in
-            try await self.services.catalog("consul").install(version, report: report, onStart: attach)
+        state.runStreaming(String(format: L("message.installingFor"), "Consul \(version.version)"), packageDirectory: target) { report in
+            try await self.services.catalog("consul").install(version, report: report)
             self.staticVersions = try await self.services.catalog("consul").fetch(customEndpoint: self.state.catalogURL)
             await self.refresh()
         }
@@ -115,7 +115,7 @@ final class ConsulViewModel: ObservableObject {
     func uninstallStatic(_ version: StaticVersion) {
         let target = services.consul.versionsDirectory.appendingPathComponent("consul-\(version.version)")
         guard !(versions.contains { $0.directory.resolvingSymlinksInPath() == target.resolvingSymlinksInPath() && running($0) }) else { state.message = L("message.stopFirst"); return }
-        state.runStreaming(String(format: L("message.uninstallingFor"), "Consul \(version.version)"), packageDirectory: target) { _, _ in
+        state.runStreaming(String(format: L("message.uninstallingFor"), "Consul \(version.version)"), packageDirectory: target) { _ in
             try self.services.catalog("consul").uninstall(version)
             self.staticVersions = try await self.services.catalog("consul").fetch(customEndpoint: self.state.catalogURL)
             await self.refresh()

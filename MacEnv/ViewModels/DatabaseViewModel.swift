@@ -77,7 +77,7 @@ final class DatabaseViewModel: ObservableObject {
         do {
             if operation != "stop" { try await service.start(version) }
             else { try await service.stop() }
-            state.message = "\(version.kind.title) " + (operation == "start" ? L("message.started") : L("message.stopped"))
+            state.message = "\(version.kind.title) " + serviceActionResult(operation)
             await refresh(version.kind)
         } catch {
             state.message = error.localizedDescription
@@ -126,7 +126,7 @@ final class DatabaseViewModel: ObservableObject {
     }
 
     func portAction(_ action: String, _ kind: DatabaseKind, _ item: PortItem) {
-        state.runStreaming(taskTitle(action, item.name)) { report, _ in
+        state.runStreaming(taskTitle(action, item.name)) { report in
             try await self.services.tools.port(action, app: kind.rawValue, name: item.name, report: report)
             await self.loadPortItems(kind)
             await self.refresh(kind)
@@ -147,8 +147,8 @@ final class DatabaseViewModel: ObservableObject {
         let target = services.database(kind).versionsDirectory.appendingPathComponent("\(kind.rawValue)-\(version.version)")
         guard !((versions[kind] ?? []).contains { $0.directory.resolvingSymlinksInPath() == target.resolvingSymlinksInPath() && services.database(kind).running($0) }) else { state.message = L("message.stopFirst"); return }
         guard kind == .mysql else { return }
-        state.runStreaming(String(format: L("message.installingFor"), "\(kind.title) \(version.version)"), packageDirectory: target) { report, attach in
-            try await self.services.catalog(kind.rawValue).install(version, report: report, onStart: attach)
+        state.runStreaming(String(format: L("message.installingFor"), "\(kind.title) \(version.version)"), packageDirectory: target) { report in
+            try await self.services.catalog(kind.rawValue).install(version, report: report)
             await self.loadStatic(kind)
             await self.refresh(kind)
         }
@@ -158,7 +158,7 @@ final class DatabaseViewModel: ObservableObject {
         let target = services.database(kind).versionsDirectory.appendingPathComponent("\(kind.rawValue)-\(version.version)")
         guard !((versions[kind] ?? []).contains { $0.directory.resolvingSymlinksInPath() == target.resolvingSymlinksInPath() && services.database(kind).running($0) }) else { state.message = L("message.stopFirst"); return }
         guard kind == .mysql else { return }
-        state.runStreaming(String(format: L("message.uninstallingFor"), "\(kind.title) \(version.version)"), packageDirectory: target) { _, _ in
+        state.runStreaming(String(format: L("message.uninstallingFor"), "\(kind.title) \(version.version)"), packageDirectory: target) { _ in
             try self.services.catalog(kind.rawValue).uninstall(version)
             await self.loadStatic(kind)
             await self.refresh(kind)
@@ -166,9 +166,9 @@ final class DatabaseViewModel: ObservableObject {
     }
 
     func brewAction(_ action: String, _ kind: DatabaseKind, _ formula: String) {
-        state.runStreaming(taskTitle(action, formula)) { report, attach in
+        state.runStreaming(taskTitle(action, formula)) { report in
             if action == "uninstall" { try await self.services.database(kind).stop() }
-            try await Brew.run(action, formula: formula, report: report, onStart: attach)
+            try await Brew.run(action, formula: formula, report: report)
             await self.refresh(kind)
         }
     }
